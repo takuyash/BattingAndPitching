@@ -132,7 +132,7 @@
               def: { field: 0.85, react: 1.4, arm: 0.75, hold: 1.4, err: 0.12 } },
     mid:    { name: '中堅校',     desc: '投打のバランスが取れた手堅いチーム', bat: DIFFS.normal, pit: PDIFFS.normal,
               def: { field: 1.0, react: 1.0, arm: 1.0, hold: 1.0, err: 0.04 } },
-    strong: { name: '強豪校',     desc: '甲子園常連。投打ともに隙がない', bat: DIFFS.hard, pit: PDIFFS.hard,
+    strong: { name: '強豪校',     desc: '甲子園常連。投打ともに隙がない', bat: DIFFS.hard, pit: { ...PDIFFS.hard, steal: 0.05 },
               def: { field: 1.06, react: 0.88, arm: 1.1, hold: 0.88, err: 0.015 } },
     slug:   { name: '強打の名門', desc: '投手はそこそこだが、打線は長打力抜群。守備は少し雑',
               bat: DIFFS.normal, pit: { rx: 0.15, ry: 0.11, win: 0.095, read: 0.6, adapt: 0.8, field: 0.95 },
@@ -141,13 +141,13 @@
               bat: { ...DIFFS.hard, brk: 1.4 }, pit: PDIFFS.normal,
               def: { field: 1.04, react: 0.95, arm: 1.05, hold: 0.95, err: 0.025 } },
     speed:  { name: '機動力の雄', desc: '俊足ぞろいで守備も堅い。内野ゴロでも気が抜けない',
-              bat: DIFFS.hard, pit: { ...PDIFFS.hard, read: 0.66 },
+              bat: DIFFS.hard, pit: { ...PDIFFS.hard, read: 0.66, steal: 0.12 },
               def: { field: 1.12, react: 0.85, arm: 1.08, hold: 0.82, err: 0.015 } },
     king:   { name: '絶対王者',   desc: '全国制覇の最強校。投打走すべてが一枚上',
-              bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92 },
+              bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92, steal: 0.07 },
               def: { field: 1.1, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 } },
     pro:    { name: 'プロ',       desc: 'プロ野球チーム。打線は全員S以上、主軸はSS。180km/h級の剛速球と鋭い変化球、鉄壁の守備。点を取られるとギアチェンジしてさらに加速',
-              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9 },
+              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9, steal: 0.07 },
               def: { field: 1.16, react: 0.75, arm: 1.25, hold: 0.75, err: 0.002 } },
   };
   let selSchool = 'mid';
@@ -955,10 +955,38 @@
     game.pitches++;
     if (practice) { updateHUD(); return; }
     pitch.cpu = planBatter(pitch);
+    pitch.steal = startSteal();
+    if (pitch.steal) pitch.cpu.swing = false;   // 走者が走った球は打者は見送って援護する
     cpuMem.kmh = lerp(cpuMem.kmh, pitch.kmh, 0.5);
     cpuMem.last = pitch.name;
     stamina = Math.max(0, stamina - (def.cost || (def.sp < 0.9 ? 1.9 : 1.4)));
     updateHUD();
+  }
+  // =========================================================
+  //  盗塁（試合で自分が投げるとき、対戦校の steal があれば時々走ってくる）
+  // =========================================================
+  //   一塁→二塁が中心。二塁→三塁は少なめ。2ストライクからは走らない
+  //   試みる確率: steal × 走力^4（俊足ほどよく走る）。成功率は走力・球速・球種で決まる
+  const STEAL_SPEED = 0.3;
+  function startSteal() {
+    if (!vs || !D.steal || game.strikes >= 2) return null;
+    const on = b => runners.find(r => !r.out && r.b === b);
+    const r = on(1) && !on(2) ? on(1) : on(2) && !on(3) ? on(2) : null;
+    if (!r) return null;
+    const rate = D.steal * Math.pow(r.spd || 1, 4) * (r.b === 2 ? 0.35 : 1);
+    if (Math.random() >= rate) return null;
+    const from = r.b;
+    r.target = from + 1; r.speed = STEAL_SPEED; r.delay = 0;
+    return { r, from };
+  }
+  // 捕球した時点で判定する。アウトなら true
+  function resolveSteal(sl) {
+    const def = PITCHES[pitch.name];
+    const p = clamp(0.6 + ((sl.r.spd || 1) - 1) * 1.6 + (def.sp < 0.9 ? 0.1 : 0) - (pitch.kmh - 140) * 0.004 - (sl.from === 2 ? 0.08 : 0), 0.25, 0.92);
+    if (Math.random() < p) return false;
+    sl.r.out = true;
+    game.outs++;
+    return true;
   }
   function startAim() {
     startWindup();
@@ -1107,6 +1135,16 @@
     }
     const k3 = game.strikes >= 3;
     if (k3) { game.outs++; game.ks++; game.batter++; game.balls = game.strikes = 0; }
+    // 盗塁の判定（フォアボールなら成功扱い、デッドボールはボールデッドで元の塁へ戻る）
+    const sl = pitch.steal;
+    let stealOut = false;
+    if (sl && pitch.hbp) { sl.r.b = sl.r.target = sl.from; }
+    else if (sl && !walk && game.outs < 3) {
+      stealOut = resolveSteal(sl);
+      const was = $('msgMain').textContent;
+      if (stealOut) showMsg('盗塁死', was, 'bad');
+      else showMsg('盗塁成功', `${was}　${sl.from + 1}塁へ`, 'good');
+    }
     if (walk) {
       const spd = batterSpd();   // 打順を進める前に四死球の打者の走力を取る
       game.bb++; game.batter++;  // bb: 四死球の数
@@ -1118,9 +1156,12 @@
       batterVisible = false;
     }
     updateHUD();
-    if (k3) outFx();
+    if (k3 || stealOut) outFx();
     if (k3 || walk) setBunt(false);
-    toBetween(walk ? 2.6 : k3 && game.outs >= 3 ? 2.2 : 1.2);
+    const dur = walk ? 2.6 : (k3 || stealOut) && game.outs >= 3 ? 2.2 : sl && !pitch.hbp ? 1.8 : 1.2;
+    // 走っている走者が次の投球までに塁に着くように速さを合わせる
+    if (sl && !pitch.hbp) sl.r.speed = Math.max(STEAL_SPEED, (sl.r.target - sl.r.b) / (dur * 0.85) / (sl.r.spd || 1));
+    toBetween(dur);
   }
 
   // デッドボール: 打者の体を太さのある線分（カプセル）の集まりで表し、投球の軌道が実際に触れるかを調べる
@@ -1836,6 +1877,7 @@
         }
       }
       ballPos = pitchPos(pitch, Math.min(s, pitch.sEnd));
+      if (pitch.steal) updateRunners(dt, pitch.t);   // 盗塁の走者は投球と同時にスタート
       // バッティングでまだ振っていなければ、振り遅れの許容幅が終わるまで判定を待つ
       const lateEnd = pitch.T * hitS() + D.win - HIT_LEAD;
       if (s >= pitch.sEnd && (mode !== 'bat' || pitch.swung || pitch.t >= lateEnd)) endPitch();
