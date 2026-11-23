@@ -147,7 +147,7 @@
               bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92 },
               def: { field: 1.1, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 } },
     pro:    { name: 'プロ',       desc: 'プロ野球チーム。打線は全員S以上、主軸はSS。180km/h級の剛速球と鋭い変化球、鉄壁の守備。点を取られるとギアチェンジしてさらに加速',
-              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9 },
+              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9 },
               def: { field: 1.16, react: 0.75, arm: 1.25, hold: 0.75, err: 0.002 } },
   };
   let selSchool = 'mid';
@@ -756,12 +756,24 @@
     const A = armStyle();
     const kmh = rand(D.vmin, D.vmax) * def.sp * A.sp;
     let tx, ty;
-    if (Math.random() < 0.6) { tx = rand(-0.2, 0.2); ty = rand(0.52, 1.04); }
+    if (D.edge && Math.random() < D.edge) [tx, ty] = edgeTarget();
+    else if (Math.random() < 0.6) { tx = rand(-0.2, 0.2); ty = rand(0.52, 1.04); }
     else if (Math.random() < 0.04) { tx = rand(-1.0, -0.82); ty = rand(0.5, 1.4); }   // すっぽ抜けて打者の体へ
     else { do { tx = rand(-0.5, 0.5); ty = rand(0.25, 1.35); } while (inZone(tx, ty)); }
     if (def.moving) return buildPitch(name, kmh, [tx, ty, 0], movingBrk(def.by, D.brk), MOVING_BEND);
     const brk = [def.bx * A.bx * D.brk * rand(0.8, 1.15), def.by * A.by * D.brk * rand(0.8, 1.15), 0];
     return buildPitch(name, kmh, [tx, ty, 0], brk, 2, (def.drop || 0) * D.brk * rand(0.8, 1.15));
+  }
+  // ストライクゾーンの際（四辺の枠線ぎりぎり）を狙う。枠線から内側 7cm〜外側 4cm の帯のどこか
+  function edgeTarget() {
+    const d = rand(-0.07, 0.04);   // 枠線からのずれ（負: ゾーンの内側）
+    const x = rand(ZONE.x0, ZONE.x1), y = rand(ZONE.y0, ZONE.y1);
+    switch (Math.floor(Math.random() * 4)) {
+      case 0: return [ZONE.x0 - d, y];   // 左
+      case 1: return [ZONE.x1 + d, y];   // 右
+      case 2: return [x, ZONE.y0 - d];   // 低め
+      default: return [x, ZONE.y1 + d];  // 高め
+    }
   }
   // ムービングの変化: 向き（シュート・カット・沈む方向のどれか寄り）と大きさを毎回ランダムに。手元で急に効く
   const MOVING_BEND = 4;
