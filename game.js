@@ -260,6 +260,8 @@
     const saved = JSON.parse(localStorage.getItem(ARSENAL_KEY));
     if (Array.isArray(saved) && saved.length === ARSENAL_SIZE && saved.every(n => P_DESC[n])) arsenal = saved;
   } catch (e) { /* 保存領域が使えなくても既定の持ち球で遊べる */ }
+  // いま投げている投手の持ち球（arsenal は先発の持ち球。投手交代すると curArsenal だけ変わる）
+  let curArsenal = arsenal.slice();
   let myPitches = [];
   const P_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'IntlYen', 'BracketLeft', 'BracketRight', 'Semicolon', 'Quote', 'Comma'];
   const P_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '^', '¥', '@', '[', ';', ':', ','];
@@ -615,6 +617,12 @@
   const HAND_KEY = 'homerun-stadium-hand';
   let myLefty = false;
   try { myLefty = localStorage.getItem(HAND_KEY) === 'L'; } catch (e) { /* 保存領域が使えなければ右投げ */ }
+  // タイトルで選んだ先発投手の腕・フォーム（myLefty / myArm はいま投げている投手。投手交代で変わる）
+  let prefLefty = myLefty, prefArm = myArm;
+  const pitcherLbl = (lefty, arm) => (lefty ? '左' : '右') + (ARM_STYLES[arm].name ? 'の' + ARM_STYLES[arm].name : 'のオーバースロー');
+  // 投手交代: 1試合でブルペンから送り出せる人数
+  const RELIEVERS = 3;
+  let relievers = RELIEVERS;
   // いま投げている投手が左投げか
   const isLefty = () => (mode === 'pitch' ? myLefty : oppLefty);
 
@@ -682,6 +690,9 @@
       const bar = $('staBar');
       bar.style.width = stamina + '%';
       bar.style.background = stamina > 50 ? '#5fe07a' : stamina > 25 ? '#ffd84a' : '#ff5a5a';
+      $('reliefLeft').textContent = relievers;
+      $('reliefBtn').disabled = relievers <= 0;
+      $('reliefBtn').classList.toggle('warn', relievers > 0 && stamina <= 25);   // バテてきたら交代をうながす
     } else {
       $('stats').innerHTML = `${vs ? `<b>${inningLbl()}</b> ` : ''}<b>${handLbl()}</b>${gearOn() && gear ? ` <b class="gearTag">GEAR${gear}</b>` : ''} 安打 <b>${game.hits}</b> 本塁打 <b>${game.hrs}</b> 最長 <b>${game.best ? Math.round(game.best) + 'm' : '-'}</b>`;
     }
@@ -1816,8 +1827,11 @@
   swingBtn.addEventListener('touchcancel', release);
   swingBtn.addEventListener('mousedown', e => { e.preventDefault(); action(); });
   window.addEventListener('keydown', e => {
+    // 投手交代の画面を開いている間は Esc で閉じるだけ
+    if (arsMode === 'relief') { if (e.code === 'Escape') closeRelief(); return; }
     if (e.code === 'KeyP' || (e.code === 'Escape' && (!practice || paused))) { togglePause(); return; }
     if (paused) return;
+    if (e.code === 'KeyC' && mode === 'pitch') { openRelief(); return; }
     const sm = { KeyI: [0, 0.05], KeyK: [0, -0.05], KeyJ: [-0.05, 0], KeyL: [0.05, 0], KeyO: [0, 0] }[e.code];
     if (sm) { moveStance(sm[0], sm[1]); return; }
     if (e.code === 'KeyT' && mode === 'bat') { setTimingAid(!timingAid); return; }
@@ -2636,7 +2650,7 @@
     runners = []; pitch = null; play = null; ballPos = null; ballTrail = [];
     $('pitchInfo').classList.remove('show');
     batterVisible = !practice; swingStart = -1;
-    stamina = 100; meter = null;
+    stamina = 100; meter = null; relievers = RELIEVERS;
     setBunt(false); buntK = 0;
     Object.assign(prac, { strikes: 0, perfect: 0, best: 0, miss: 0 });
     cpuMem.kmh = 146; cpuMem.last = '';
@@ -2653,7 +2667,7 @@
     document.body.classList.toggle('vs', vs);
     $('help').textContent = practice
       ? 'マウスで狙う ／ クリックで投球 → リングが的に重なる瞬間にもう一度クリック ／ 1〜0・-・^・¥・@・[・;・:・,キーで球種 ／ Escで終了'
-      : P ? 'マウスで狙う ／ クリックで投球 → 縮むリングが的に重なる瞬間にもう一度クリック ／ 1〜6キーで球種'
+      : P ? 'マウスで狙う ／ クリックで投球 → 縮むリングが的に重なる瞬間にもう一度クリック ／ 1〜6キーで球種 ／ Cで投手交代'
       : touch ? '画面をなぞってカーソル移動 ／ ボタンでスイング' : 'マウスでカーソル移動 ／ クリック・スペースでスイング ／ I・J・K・Lで立ち位置';
     $('swingBtn').textContent = P ? '投げる' : 'スイング';
     // 試合では対戦校を左上（スコアの上）に出す
@@ -2663,14 +2677,14 @@
     lbl.classList.toggle('vs-lbl', vs);
   }
   // ピッチャー視点の変化方向（+x は画面左）
-  function pitchArrow(n) {
-    const d = PITCHES[n], A = ARM_STYLES[myArm];
-    const by = d.by * A.by + (d.drop || 0), bx = (myLefty ? -d.bx : d.bx) * A.bx;
+  function pitchArrow(n, lefty = myLefty, arm = myArm) {
+    const d = PITCHES[n], A = ARM_STYLES[arm];
+    const by = d.by * A.by + (d.drop || 0), bx = (lefty ? -d.bx : d.bx) * A.bx;
     return d.knuckle ? '?' : d.arc ? '⌒' : Math.hypot(bx, by) < 0.15 ? '●'
       : `<span class="arw" style="transform:rotate(${Math.round(Math.atan2(-by, -bx) / DEG)}deg)">→</span>`;
   }
   function buildPitchButtons() {
-    myPitches = practice ? P_TYPES.slice() : P_TYPES.filter(n => n === 'ストレート' || arsenal.includes(n));
+    myPitches = practice ? P_TYPES.slice() : P_TYPES.filter(n => n === 'ストレート' || curArsenal.includes(n));
     $('pitchBtns').innerHTML = myPitches.map((n, i) =>
       `<button data-p="${n}"><i>${P_KEYS[i]}</i>${pitchArrow(n)}<span class="pc-only">${n}</span><span class="touch-only">${P_SHORT[n] || n}</span></button>`
     ).join('');
@@ -2678,15 +2692,17 @@
     selectPitch(myPitches.includes(selPitch) ? selPitch : myPitches[0]);
   }
 
-  // ---- 試合前の持ち球選択 ----
+  // ---- 持ち球選択（試合前: 'start'、試合中の投手交代: 'relief'） ----
   let picking = [];
+  let arsMode = '';
+  const pk = { lefty: false, arm: 'over' };   // 選んでいる投手の腕・フォーム
   function renderArsenal() {
     const full = picking.length >= ARSENAL_SIZE;
     $('arsList').innerHTML = P_TYPES.filter(n => P_DESC[n]).map(n => {
       const on = picking.includes(n);
       return `<button class="ars${on ? ' sel' : ''}${full && !on ? ' off' : ''}" data-p="${n}">
-        <span class="ars-head">${pitchArrow(n)}<b>${n}</b><em>${Math.round(P_VMAX * PITCHES[n].sp * ARM_STYLES[myArm].sp * 0.975)}km/h</em></span>
-        <small>${(myLefty && P_DESC_L[n]) || P_DESC[n]}</small></button>`;
+        <span class="ars-head">${pitchArrow(n, pk.lefty, pk.arm)}<b>${n}</b><em>${Math.round(P_VMAX * PITCHES[n].sp * ARM_STYLES[pk.arm].sp * 0.975)}km/h</em></span>
+        <small>${(pk.lefty && P_DESC_L[n]) || P_DESC[n]}</small></button>`;
     }).join('');
     $('arsCount').textContent = `${picking.length} / ${ARSENAL_SIZE}`;
     $('arsGo').disabled = !full;
@@ -2699,26 +2715,84 @@
     else if (picking.length < ARSENAL_SIZE) picking.push(n);
     renderArsenal();
   });
+  function setArsText(ttl, lead, go, back) {
+    $('arsTtl').textContent = ttl;
+    $('arsLead').innerHTML = lead;
+    $('arsGo').textContent = go;
+    $('arsBack').textContent = back;
+  }
   function openArsenal() {
+    arsMode = 'start';
+    pk.lefty = prefLefty; pk.arm = prefArm;
     picking = arsenal.slice();
+    setArsText('持ち球を選ぶ', 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう', 'この球種で試合開始', '戻る');
+    $('arsenal').classList.remove('relief');
     renderArsenal();
     $('title').classList.add('hidden');
     $('arsenal').classList.remove('hidden');
   }
   $('arsGo').addEventListener('click', () => {
     if (picking.length !== ARSENAL_SIZE) return;
+    if (arsMode === 'relief') { doRelief(); return; }
+    if (arsMode !== 'start') return;
+    arsMode = '';
     arsenal = picking.slice();
     try { localStorage.setItem(ARSENAL_KEY, JSON.stringify(arsenal)); } catch (e) { /* 保存できなくても続行 */ }
-    buildPitchButtons();
     startGame();
   });
   $('arsBack').addEventListener('click', () => {
+    if (arsMode === 'relief') { closeRelief(); return; }
+    arsMode = '';
     $('arsenal').classList.add('hidden');
     $('title').classList.remove('hidden');
   });
 
+  // ---- 投手交代（ピッチング・試合で自分が投げているとき、狙いを決めている間だけ） ----
+  //   ブルペンから新しい投手を送る。腕・フォーム・持ち球を選び直せて、スタミナは満タンから。
+  //   打者は新しい投手の球速・球種にまだ慣れていない。1試合 RELIEVERS 人まで
+  function openRelief() {
+    if (practice || mode !== 'pitch' || game.state !== 'aim' || paused || relievers <= 0) return;
+    arsMode = 'relief';
+    pk.lefty = myLefty; pk.arm = myArm;
+    picking = curArsenal.slice();
+    setArsText('投手交代', `ブルペンから新しい投手を送る（残り <b>${relievers}人</b>）。スタミナは満タンから`, 'この投手に交代', 'やめる');
+    syncReliefSel();
+    $('arsenal').classList.add('relief');
+    renderArsenal();
+    freeze(true);
+    $('arsenal').classList.remove('hidden');
+  }
+  function closeRelief() {
+    arsMode = '';
+    $('arsenal').classList.add('hidden');
+    freeze(false);
+  }
+  function doRelief() {
+    myLefty = pk.lefty; myArm = pk.arm;
+    curArsenal = picking.slice();
+    relievers--;
+    stamina = 100;
+    cpuMem.kmh = 146; cpuMem.last = '';   // 打者はまだ新しい投手の球に慣れていない
+    buildPitchButtons();
+    closeRelief();
+    updateHUD();
+    showMsg('投手交代', pitcherLbl(myLefty, myArm) + 'がマウンドへ', 'neutral', 1.8);
+    sfx.ooh();
+  }
+  function syncReliefSel() {
+    document.querySelectorAll('#relHand button').forEach(b => b.classList.toggle('sel', (b.dataset.hand === 'L') === pk.lefty));
+    document.querySelectorAll('#relArm button').forEach(b => b.classList.toggle('sel', b.dataset.arm === pk.arm));
+    $('relArmDesc').textContent = ARM_DESC[pk.arm];
+  }
+  // 先発（タイトルで選んだ投手）に戻す
+  function resetMyPitcher() {
+    myLefty = prefLefty; myArm = prefArm;
+    curArsenal = arsenal.slice();
+  }
+
   function startGame() {
     ac();
+    resetMyPitcher();
     if (vs) {
       mode = vsm.first;
       Object.assign(vsm, { line: { me: [], cpu: [] }, saved: {}, skip: false, walkoff: false });
@@ -2793,16 +2867,20 @@
   radio('diffSel', b => { selDiff = b.dataset.diff; });
   document.querySelectorAll('#handSel button').forEach(b => b.classList.toggle('sel', (b.dataset.hand === 'L') === myLefty));
   radio('handSel', b => {
-    myLefty = b.dataset.hand === 'L';
+    myLefty = prefLefty = b.dataset.hand === 'L';
     try { localStorage.setItem(HAND_KEY, myLefty ? 'L' : 'R'); } catch (e) { /* 保存できなくても続行 */ }
   });
   document.querySelectorAll('#armSel button').forEach(b => b.classList.toggle('sel', b.dataset.arm === myArm));
   $('armDesc').textContent = ARM_DESC[myArm];
   radio('armSel', b => {
-    myArm = b.dataset.arm;
+    myArm = prefArm = b.dataset.arm;
     $('armDesc').textContent = ARM_DESC[myArm];
     try { localStorage.setItem(ARM_KEY, myArm); } catch (e) { /* 保存できなくても続行 */ }
   });
+  // 投手交代の画面: 新しい投手の腕・フォーム（選ぶと球種の矢印・球速も変わる）
+  radio('relHand', b => { pk.lefty = b.dataset.hand === 'L'; syncReliefSel(); renderArsenal(); });
+  radio('relArm', b => { pk.arm = b.dataset.arm; syncReliefSel(); renderArsenal(); });
+  $('reliefBtn').addEventListener('click', e => { e.currentTarget.blur(); openRelief(); });
   radio('schoolSel', b => { selSchool = b.dataset.school; $('schoolDesc').textContent = SCHOOLS[selSchool].desc; });
   $('schoolDesc').textContent = SCHOOLS[selSchool].desc;
   radio('innSel', b => { vsm.innings = +b.dataset.inn; });
@@ -2822,12 +2900,16 @@
   });
 
   // 一時停止: 止めている間の時間はゲーム内時計 (clock) から差し引く
-  function togglePause(on = !paused) {
+  function freeze(on) {
     if (on === paused) return;
-    if (on && !document.body.classList.contains('playing')) return;
     paused = on;
     if (on) pauseAt = performance.now();
     else { pauseOff += performance.now() - pauseAt; drag = null; for (const k in keys) keys[k] = false; }
+  }
+  function togglePause(on = !paused) {
+    if (on === paused || arsMode === 'relief') return;
+    if (on && !document.body.classList.contains('playing')) return;
+    freeze(on);
     $('pause').classList.toggle('hidden', !on);
   }
   $('pauseBtn').addEventListener('click', () => togglePause(true));

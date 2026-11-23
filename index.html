@@ -40,7 +40,7 @@
     <div id="live"></div>
     <div id="help"></div>
     <div id="pitchSel" class="pitch-only lock">
-      <div id="stamina" class="match-only">スタミナ<i><b id="staBar"></b></i></div>
+      <div id="stamina" class="match-only">スタミナ<i><b id="staBar"></b></i><button id="reliefBtn" title="ブルペンから新しい投手を送る">投手交代 <b id="reliefLeft">3</b><small class="pc-only">C</small></button></div>
       <div id="pitchBtns"></div>
     </div>
     <div id="stance" class="bat-only">
@@ -129,6 +129,7 @@
         <li><b>先攻</b>なら表に打って裏に投げる。<b>後攻</b>なら表に投げて裏に打つ。攻守が交互に入れ替わる</li>
         <li>試合前に、ストレート以外で使う球種を<b>5つ</b>選ぶ</li>
         <li>スタミナは試合を通して持ち越し。イニングが変わると少し回復する</li>
+        <li>投げている途中で<b>投手交代</b>ボタン<span class="pc-only">（Cキー）</span>からリリーフを送れる。腕・フォーム・持ち球を選び直せて、スタミナは満タン。1試合3人まで</li>
         <li>最終回の裏に後攻が勝ち越すとサヨナラ。同点なら引き分け</li>
         <li>操作はバッティング・ピッチングモードと同じ</li>
       </ul>
@@ -153,7 +154,7 @@
         <li>点線が変化の軌道。変化球で打者のタイミングと目線を外そう</li>
         <li class="match-only">ど真ん中は打たれる！ コーナーを突けば打ち損じが増える</li>
         <li><b>剛速球</b>は球が速いがスタミナを大きく使い荒れやすい。<b>ナックル</b>は揺れながらどこへ行くか投げた本人にも分からない。<b>イーファス</b>は高く山なりに放る超スローボールで、タイミングを大きく外せる</li>
-        <li class="match-only">投げるほどスタミナが減り、球速とコントロールが落ちる</li>
+        <li class="match-only">投げるほどスタミナが減り、球速とコントロールが落ちる。バテたら<b>投手交代</b>ボタン<span class="pc-only">（Cキー）</span>でリリーフを送ろう（1試合3人まで）</li>
         <li class="practice-only">投げるたびに球速と狙いからのズレを表示。<b>練習終了</b>ボタン（Escキー）で成績を見る</li>
       </ul>
     </div>
@@ -161,8 +162,23 @@
 
   <div id="arsenal" class="overlay hidden">
     <div class="panel">
-      <h2>持ち球を選ぶ</h2>
-      <p class="lead">ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう</p>
+      <h2 id="arsTtl">持ち球を選ぶ</h2>
+      <p class="lead" id="arsLead">ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう</p>
+      <div class="relief-only">
+        <div class="sel-lbl">新しい投手の腕</div>
+        <div class="diffs" id="relHand">
+          <button data-hand="R">右投げ</button>
+          <button data-hand="L">左投げ</button>
+        </div>
+        <div class="sel-lbl">フォーム</div>
+        <div class="diffs" id="relArm">
+          <button data-arm="over">オーバー</button>
+          <button data-arm="side">サイド</button>
+          <button data-arm="under">アンダー</button>
+        </div>
+        <p id="relArmDesc" class="school-desc"></p>
+        <div class="sel-lbl">持ち球（ストレート＋5つ）</div>
+      </div>
       <div id="arsList"></div>
       <div id="arsCount">0 / 5</div>
       <button id="arsGo" class="start" disabled>この球種で試合開始</button>
