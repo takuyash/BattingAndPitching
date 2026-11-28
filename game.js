@@ -276,6 +276,8 @@
   const prac = { strikes: 0, perfect: 0, best: 0, miss: 0 };   // miss: 狙いからのズレの合計 (m)
   // 試合: CPUと対戦（first: 'bat' なら自分が先攻＝表に打つ、'pitch' なら後攻＝表に投げる）
   let vs = false;
+  // トーナメント: 試合の一種（vs も true）。対戦校は抽選の組み合わせで決まり、引き分けなし
+  let tourOn = false;
   // line: イニングごとの得点, saved: 攻守それぞれの成績, skip: 最終回裏なし, walkoff: サヨナラ
   const vsm = { innings: 3, first: 'bat', line: { me: [], cpu: [] }, saved: {}, skip: false, walkoff: false };
   const isTop = () => mode === vsm.first;                          // いまが表か
@@ -284,6 +286,8 @@
   const SIDE_KEYS = ['runs', 'hits', 'hrs', 'best', 'ks', 'bb', 'pitches', 'batter'];
   const sum = a => a.reduce((s, v) => s + (v || 0), 0);
   const vsTotals = () => ({ me: sum(vsm.line.me), cpu: sum(vsm.line.cpu) });
+  // 最終回の裏を終えて試合を終えてよいか（トーナメントは同点なら延長戦へ）
+  const decided = t => !tourOn || t.me !== t.cpu;
 
   // =========================================================
   //  カメラ & 投影
@@ -739,8 +743,9 @@
     if (last) {
       const t = vs && vsTotals();
       const end = !vs ? mode === 'bat' || game.inning >= INNINGS
-        : !isTop() ? game.inning >= vsm.innings : game.inning >= vsm.innings && t[bottomSide()] > t[topSide()];
-      sub = end ? 'ゲームセット' : vs ? 'チェンジ' : `${game.inning + 1}回へ`;
+        : !isTop() ? game.inning >= vsm.innings && decided(t) : game.inning >= vsm.innings && t[bottomSide()] > t[topSide()];
+      const extra = vs && !isTop() && game.inning >= vsm.innings && !decided(t);
+      sub = end ? 'ゲームセット' : extra ? '延長戦へ' : vs ? 'チェンジ' : `${game.inning + 1}回へ`;
     }
     banner(last ? 'スリーアウト' : `${Math.min(o, 3)}アウト`, sub, good ? 'out-good' : 'out', last ? 2.4 : 1.5);
     pulse($('board'), good ? 'fx-blue' : 'fx-red');
@@ -1042,11 +1047,19 @@
     const change = mode === 'bat' && pitcherDue(game.inning);
     if (change) changePitcher(game.inning <= 1);
     opp.inn = 0;
+    // トーナメントの延長戦はタイブレーク: 無死一・二塁から始める（走者は前の打順の2人。自分の打線の走力は標準）
+    const tb = tourOn && game.inning > vsm.innings;
+    if (tb) {
+      const L = lineup(), n = L.length;
+      const spd = k => (mode === 'pitch' ? L[((game.batter - k) % n + n) % n].spd * (D.spd || 1) : 1);
+      runners = [2, 1].map(b => ({ b, target: b, speed: 0.27, delay: 0, out: false, batter: false, spd: spd(b) }));
+    }
     applyModeUI();
     updateHUD();
-    const sub = mode !== 'bat' ? '守備' : change && game.inning > 1 ? '投手交代　' + handLbl() : '攻撃　相手は' + handLbl();
-    showMsg(inningLbl(), sub, 'neutral', 1.6);
-    toBetween(1.8);
+    const sub = tb ? 'タイブレーク　無死一・二塁から'
+      : mode !== 'bat' ? '守備' : change && game.inning > 1 ? '投手交代　' + handLbl() : '攻撃　相手は' + handLbl();
+    showMsg(inningLbl(), sub, 'neutral', tb ? 2 : 1.6);
+    toBetween(tb ? 2.2 : 1.8);
   }
   // =========================================================
   //  試合の相手投手の交代（回と失点で決める）
@@ -1106,13 +1119,14 @@
       if (game.inning >= vsm.innings && t[bottomSide()] > t[topSide()]) { vsm.skip = true; gameOver(); return; }
       switchSide(other);
     } else {
-      if (game.inning >= vsm.innings) { gameOver(); return; }
+      if (game.inning >= vsm.innings && decided(t)) { gameOver(); return; }
       game.inning++;
       switchSide(other);
     }
   }
   function renderLine() {
-    const n = vsm.innings, L = vsm.line;
+    // 延長戦があればその回まで並べる
+    const L = vsm.line, n = Math.max(vsm.innings, L.me.length, L.cpu.length);
     const cell = (side, i) => {
       const v = L[side][i];
       if (side === bottomSide() && i === n - 1) { if (vsm.skip) return 'X'; if (vsm.walkoff) return v + 'x'; }
@@ -2643,6 +2657,145 @@
   }
 
   // =========================================================
+  //  トーナメント（プロを除く7校＋自分の8チーム。抽選で組み合わせを決め、3連勝で優勝）
+  // =========================================================
+  const TOUR_TEAMS = Object.keys(SCHOOLS).filter(k => k !== 'pro');
+  const TOUR_ROUNDS = ['1回戦', '準決勝', '決勝'];
+  // CPU 同士の試合の強さ（atk: 打力, def: 投手力と守備力。中堅校が 1）
+  const TOUR_POWER = {
+    weak:   { atk: 0.55, def: 0.6 },
+    mid:    { atk: 1.0,  def: 1.0 },
+    slug:   { atk: 1.4,  def: 0.9 },
+    ace:    { atk: 0.95, def: 1.5 },
+    speed:  { atk: 1.15, def: 1.2 },
+    strong: { atk: 1.25, def: 1.3 },
+    king:   { atk: 1.6,  def: 1.7 },
+  };
+  // slots: 組み合わせ（左から2チームずつ対戦。'me' が自分）
+  // res[r][i]: r 回戦目（0: 1回戦）の左から i 番目の試合の結果 { s: [左の得点, 右の得点], w: 勝ったチーム }
+  // round: 自分が次に戦う回戦, out: 敗退した, champ: 優勝したチーム
+  const tour = { slots: [], res: [], round: 0, out: false, champ: null };
+  const teamName = k => (k === 'me' ? '自分' : SCHOOLS[k].name);
+  // r 回戦目の i 番目の試合で当たる2チーム（前の回戦の試合が終わっていなければ undefined）
+  const tourTeams = (r, i) => (r ? [tour.res[r - 1][2 * i], tour.res[r - 1][2 * i + 1]].map(m => m && m.w) : [tour.slots[2 * i], tour.slots[2 * i + 1]]);
+  const myMatch = r => tour.slots.indexOf('me') >> (r + 1);
+  const tourOpp = () => tourTeams(tour.round, myMatch(tour.round)).find(k => k !== 'me');
+  const tourDone = () => tour.out || tour.champ === 'me';
+  function newTour() {
+    const s = ['me', ...TOUR_TEAMS];
+    for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; }
+    Object.assign(tour, { slots: s, res: TOUR_ROUNDS.map(() => []), round: 0, out: false, champ: null });
+  }
+  // CPU 同士の試合（b が後攻）。1イニングの得点は平均 l の幾何分布（無得点の回が多く、ときどき大量点）
+  function simGame(a, b) {
+    const n = vsm.innings, P = TOUR_POWER;
+    const half = (x, y, tb) => {
+      const l = 0.5 * P[x].atk / P[y].def + (tb ? 0.9 : 0);   // タイブレークは走者がいるので点が入りやすい
+      let r = 0;
+      while (Math.random() < l / (1 + l)) r++;
+      return r;
+    };
+    let sa = 0, sb = 0;
+    for (let inn = 1; ; inn++) {
+      const tb = inn > n;
+      sa += half(a, b, tb);
+      if (inn >= n && sb > sa) break;   // 最終回の表を終えて後攻がリードしていれば裏は無し
+      const r = half(b, a, tb);
+      // サヨナラ: 決勝点が入った時点で終わる（たまにホームランなどでまとめて入る）
+      if (inn >= n && sb + r > sa) { sb += Math.random() < 0.3 ? r : sa - sb + 1; break; }
+      sb += r;
+      if (inn >= n && sa !== sb) break;
+      if (inn >= n + 15) { sb++; break; }   // 念のための打ち切り（まず起きない）
+    }
+    return { s: [sa, sb], w: sa > sb ? a : b };
+  }
+  function simRound(r) {
+    const n = tour.slots.length >> (r + 1);
+    for (let i = 0; i < n; i++) if (!tour.res[r][i]) tour.res[r][i] = simGame(...tourTeams(r, i));
+  }
+  // 自分の試合の結果を書き込み、同じ回戦の他の試合も決める。負けたら決勝まで進めて優勝校を決める
+  function tourRecord(me, cpu) {
+    const r = tour.round, [a, b] = tourTeams(r, myMatch(r));
+    tour.res[r][myMatch(r)] = { s: a === 'me' ? [me, cpu] : [cpu, me], w: me > cpu ? 'me' : a === 'me' ? b : a };
+    simRound(r);
+    if (me > cpu) { if (++tour.round >= TOUR_ROUNDS.length) tour.champ = 'me'; return; }
+    tour.out = true;
+    for (let k = r + 1; k < TOUR_ROUNDS.length; k++) simRound(k);
+    tour.champ = tour.res[TOUR_ROUNDS.length - 1][0].w;
+  }
+  // 試合を終えたときの一言（結果を記録して、他の試合も進める）
+  function tourNote(t, base) {
+    const r = tour.round, last = r === TOUR_ROUNDS.length - 1, win = t.me > t.cpu;
+    tourRecord(t.me, t.cpu);
+    $('ovLbl').textContent = `${TOUR_ROUNDS[r]}　自分 - ${SCHOOLS[selSchool].name}`;
+    let note = win ? (last ? (base === '勝利！' ? '優勝！' : base.replace('！', 'で優勝！')) : `${base}　${TOUR_ROUNDS[r + 1]}進出`)
+      : (vsm.walkoff ? 'サヨナラ負けで' : '') + (last ? '準優勝' : `${TOUR_ROUNDS[r]}敗退…`);
+    if (game.inning > vsm.innings) note = `延長${game.inning}回　${note}`;
+    if (tour.champ === 'me') setTimeout(() => { confetti(240); sfx.score(); }, 400);
+    return note;
+  }
+  // 組み合わせ表: 下に縦書きの学校名、上へ線を伸ばし、勝ち上がりを金色でつなぐ。得点は線の内側に書く
+  function bracketHTML() {
+    const CW = 60, Y = [160, 122, 84, 46];   // CW: 1チームの幅, Y[0]: 学校名の上端, Y[r + 1]: r 回戦目の横線の高さ
+    const d = { b: '', n: '', w: '' };      // b: まだ・負け, n: これから自分が戦う試合, w: 勝ち上がり
+    const lost = new Set();
+    let txt = '', xs = tour.slots.map((_, i) => CW * (i + 0.5));
+    TOUR_ROUNDS.forEach((_, r) => {
+      const nx = [];
+      for (let i = 0; i < xs.length / 2; i++) {
+        const xa = xs[2 * i], xb = xs[2 * i + 1], xm = (xa + xb) / 2, y = Y[r + 1];
+        const [ta, tb] = tourTeams(r, i), m = tour.res[r][i];
+        const pa = `M${xa} ${Y[r]}V${y}H${xm}`, pb = `M${xb} ${Y[r]}V${y}H${xm}`;
+        if (m) {
+          d[m.w === ta ? 'w' : 'b'] += pa;
+          d[m.w === tb ? 'w' : 'b'] += pb;
+          lost.add(m.w === ta ? tb : ta);
+          txt += `<text x="${xa + 6}" y="${y + 21}"${m.w === ta ? ' class="on"' : ''}>${m.s[0]}</text>`
+            + `<text x="${xb - 6}" y="${y + 21}" text-anchor="end"${m.w === tb ? ' class="on"' : ''}>${m.s[1]}</text>`;
+        } else d[!tourDone() && r === tour.round && (ta === 'me' || tb === 'me') ? 'n' : 'b'] += pa + pb;
+        nx.push(xm);
+      }
+      xs = nx;
+    });
+    const c = tour.champ;
+    d[c ? 'w' : 'b'] += `M${xs[0]} ${Y[TOUR_ROUNDS.length]}V0`;   // 決勝から優勝枠へ
+    const champ = `<div class="tr-champ${c ? ' on' : ''}${c === 'me' ? ' me' : ''}">優勝<b>${c ? teamName(c) : '？'}</b></div>`;
+    const svg = `<svg viewBox="0 0 ${CW * tour.slots.length} ${Y[0]}" aria-hidden="true">`
+      + ['b', 'n', 'w'].map(k => (d[k] ? `<path class="tr-${k}" d="${d[k]}"/>` : '')).join('') + txt + '</svg>';
+    const names = tour.slots.map((k, i) =>
+      `<span class="${k === 'me' ? 'me' : ''}${lost.has(k) ? ' lost' : ''}${c === k ? ' champ' : ''}" style="--i:${i}">${teamName(k)}</span>`).join('');
+    return `${champ}${svg}<div class="tr-names">${names}</div>`;
+  }
+  // トーナメント表の画面。fresh: 抽選したばかり（学校名を順に出す）
+  function showTour(fresh = false) {
+    ['title', 'over', 'hud', 'arsenal'].forEach(id => $(id).classList.add('hidden'));
+    document.body.classList.remove('playing');
+    const el = $('bracket');
+    el.innerHTML = bracketHTML();
+    el.classList.toggle('draw', fresh);
+    const r = tour.round, R = TOUR_ROUNDS.length;
+    let ttl = 'トーナメント表', msg, desc = '', go = 'プレイボール';
+    if (tour.champ === 'me') {
+      ttl = '優勝！';
+      msg = `<span class="me">自分</span>が${R}連勝で頂点に立った！`;
+      go = '新しいトーナメントへ';
+      confetti(160);
+    } else if (tour.out) {
+      msg = `${r === R - 1 ? '準優勝' : TOUR_ROUNDS[r] + '敗退…'}　優勝は <b>${teamName(tour.champ)}</b>`;
+      go = 'もう一度挑戦する';
+    } else {
+      const o = tourOpp();
+      msg = `${TOUR_ROUNDS[r]}　<span class="me">自分</span> vs <b>${SCHOOLS[o].name}</b>`;
+      desc = SCHOOLS[o].desc;
+    }
+    $('tourTtl').textContent = ttl;
+    $('tourMsg').innerHTML = msg;
+    $('tourDesc').textContent = desc;
+    $('tourGo').textContent = go;
+    $('tour').classList.remove('hidden');
+  }
+
+  // =========================================================
   //  ゲーム進行
   // =========================================================
   function resetGame() {
@@ -2665,6 +2818,8 @@
     document.body.classList.toggle('pmode', P);
     document.body.classList.toggle('practice', practice);
     document.body.classList.toggle('vs', vs);
+    document.body.classList.toggle('tour', tourOn);
+    $('startBtn').textContent = tourOn ? '組み合わせ抽選' : 'プレイボール';
     $('help').textContent = practice
       ? 'マウスで狙う ／ クリックで投球 → リングが的に重なる瞬間にもう一度クリック ／ 1〜0・-・^・¥・@・[・;・:・,キーで球種 ／ Escで終了'
       : P ? 'マウスで狙う ／ クリックで投球 → 縮むリングが的に重なる瞬間にもう一度クリック ／ 1〜6キーで球種 ／ Cで投手交代'
@@ -2725,10 +2880,13 @@
     arsMode = 'start';
     pk.lefty = prefLefty; pk.arm = prefArm;
     picking = arsenal.slice();
-    setArsText('持ち球を選ぶ', 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう', 'この球種で試合開始', '戻る');
+    const lead = tourOn ? `${TOUR_ROUNDS[tour.round]}の相手は<b>${SCHOOLS[tourOpp()].name}</b>。ストレートに加えて使う球種を<b>5つ</b>選ぼう`
+      : 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう';
+    setArsText('持ち球を選ぶ', lead, 'この球種で試合開始', '戻る');
     $('arsenal').classList.remove('relief');
     renderArsenal();
     $('title').classList.add('hidden');
+    $('tour').classList.add('hidden');
     $('arsenal').classList.remove('hidden');
   }
   $('arsGo').addEventListener('click', () => {
@@ -2744,7 +2902,7 @@
     if (arsMode === 'relief') { closeRelief(); return; }
     arsMode = '';
     $('arsenal').classList.add('hidden');
-    $('title').classList.remove('hidden');
+    $(tourOn ? 'tour' : 'title').classList.remove('hidden');
   });
 
   // ---- 投手交代（ピッチング・試合で自分が投げているとき、狙いを決めている間だけ） ----
@@ -2794,6 +2952,7 @@
     ac();
     resetMyPitcher();
     if (vs) {
+      if (tourOn) selSchool = tourOpp();
       mode = vsm.first;
       Object.assign(vsm, { line: { me: [], cpu: [] }, saved: {}, skip: false, walkoff: false });
       vsLineup = makeLineup(selSchool);
@@ -2807,6 +2966,7 @@
     resetGame();
     $('title').classList.add('hidden');
     $('arsenal').classList.add('hidden');
+    $('tour').classList.add('hidden');
     $('over').classList.add('hidden');
     $('hud').classList.remove('hidden');
     document.body.classList.add('playing');
@@ -2839,10 +2999,11 @@
       $('ovUnit').textContent = '';
       [['安打', bat.hits], ['本塁打', bat.hrs], ['奪三振', pit.ks + 'K']].forEach(([k, v], i) => { $('ovK' + (i + 1)).textContent = k; $('ovV' + (i + 1)).textContent = v; });
       note = t.me > t.cpu ? (vsm.walkoff ? 'サヨナラ勝ち！' : t.cpu === 0 ? '完封勝利！' : '勝利！') : t.me < t.cpu ? (vsm.walkoff ? 'サヨナラ負け…' : '敗戦…') : '引き分け';
-      note = `vs ${SCHOOLS[selSchool].name}　${note}`;
+      note = tourOn ? tourNote(t, note) : `vs ${SCHOOLS[selSchool].name}　${note}`;
       renderLine();
     }
     $('ovNote').textContent = note;
+    $('retryBtn').textContent = tourOn ? 'トーナメント表へ' : 'もう一度';
     setTimeout(() => $('over').classList.remove('hidden'), 400);
   }
 
@@ -2854,9 +3015,11 @@
     }));
   }
   radio('modeSel', b => {
-    practice = b.dataset.mode === 'practice';
-    vs = b.dataset.mode === 'match';
-    mode = practice ? 'pitch' : vs ? 'bat' : b.dataset.mode;
+    const m = b.dataset.mode;
+    practice = m === 'practice';
+    tourOn = m === 'tour';
+    vs = m === 'match' || tourOn;
+    mode = practice ? 'pitch' : vs ? 'bat' : m;
     applyModeUI();
   });
   document.querySelectorAll('#stance button').forEach(b => b.addEventListener('click', () => {
@@ -2888,16 +3051,27 @@
   buildPitchButtons();
   if (COARSE) enableTouch();
   applyModeUI();
-  $('startBtn').addEventListener('click', () => ((mode === 'pitch' && !practice) || vs ? openArsenal() : startGame()));
+  $('startBtn').addEventListener('click', () => {
+    if (tourOn) { ac(); newTour(); showTour(true); }   // トーナメントは組み合わせを抽選してから、試合ごとに持ち球を選ぶ
+    else if ((mode === 'pitch' && !practice) || vs) openArsenal();
+    else startGame();
+  });
   $('quitBtn').addEventListener('click', quitPractice);
-  $('retryBtn').addEventListener('click', startGame);
-  $('titleBtn').addEventListener('click', () => {
-    $('over').classList.add('hidden');
-    $('hud').classList.add('hidden');
+  $('retryBtn').addEventListener('click', () => (tourOn ? showTour() : startGame()));
+  function toTitle() {
+    ['over', 'hud', 'tour'].forEach(id => $(id).classList.add('hidden'));
     $('title').classList.remove('hidden');
     game.state = 'title';
+    // トーナメントで入れ替えた対戦校を、タイトルで選んでいる学校に戻す
+    selSchool = document.querySelector('#schoolSel button.sel').dataset.school;
     if (vs) { mode = 'bat'; applyModeUI(); }
+  }
+  $('titleBtn').addEventListener('click', toTitle);
+  // 優勝・敗退したら新しい組み合わせで最初から。勝ち残っていれば次の試合の持ち球選びへ
+  $('tourGo').addEventListener('click', () => {
+    if (tourDone()) { newTour(); showTour(true); } else openArsenal();
   });
+  $('tourQuit').addEventListener('click', toTitle);
 
   // 一時停止: 止めている間の時間はゲーム内時計 (clock) から差し引く
   function freeze(on) {

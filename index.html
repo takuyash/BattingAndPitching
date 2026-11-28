@@ -69,8 +69,10 @@
         <button data-mode="pitch">ピッチング</button>
         <button data-mode="practice">投球練習</button>
         <button data-mode="match">試合</button>
+        <button data-mode="tour">トーナメント</button>
       </div>
       <p class="lead bat-only no-vs">3アウトになるまでに何点取れるか挑戦！</p>
+      <p class="lead tour-only">プロを除く7校との勝ち抜き戦！ 3連勝で優勝をつかめ</p>
       <p class="lead pitch-only match-only">3イニングを投げ抜け！ 変化球を操って失点を抑えよう</p>
       <p class="lead practice-only">ブルペンで投げ込み！ 全球種を好きなだけ試せる</p>
       <div class="vs-only">
@@ -91,7 +93,7 @@
           <button data-inn="9">9</button>
         </div>
       </div>
-      <div class="vs-only">
+      <div class="vs-only no-tour">
         <div class="sel-lbl">対戦校</div>
         <div class="diffs schools" id="schoolSel">
           <button data-school="weak">弱小校</button>
@@ -126,11 +128,14 @@
       </div>
       <button id="startBtn" class="start">プレイボール</button>
       <ul class="howto vs-only">
+        <li class="tour-only">プロを除く<b>7校</b>と自分の8チームによる勝ち抜き戦。組み合わせは抽選で決まる</li>
+        <li class="tour-only"><b>1回戦・準決勝・決勝</b>の3連勝で優勝。負けたらその場で敗退</li>
+        <li class="tour-only">同点で最終回を終えたら延長戦。<b>タイブレーク</b>（無死一・二塁から）で決着をつける</li>
         <li><b>先攻</b>なら表に打って裏に投げる。<b>後攻</b>なら表に投げて裏に打つ。攻守が交互に入れ替わる</li>
         <li>試合前に、ストレート以外で使う球種を<b>5つ</b>選ぶ</li>
         <li>スタミナは試合を通して持ち越し。イニングが変わると少し回復する</li>
         <li>投げている途中で<b>投手交代</b>ボタン<span class="pc-only">（Cキー）</span>からリリーフを送れる。腕・フォーム・持ち球を選び直せて、スタミナは満タン。1試合3人まで</li>
-        <li>最終回の裏に後攻が勝ち越すとサヨナラ。同点なら引き分け</li>
+        <li class="no-tour">最終回の裏に後攻が勝ち越すとサヨナラ。同点なら引き分け</li>
         <li>操作はバッティング・ピッチングモードと同じ</li>
       </ul>
       <ul class="howto bat-only no-vs">
@@ -183,6 +188,17 @@
       <div id="arsCount">0 / 5</div>
       <button id="arsGo" class="start" disabled>この球種で試合開始</button>
       <button id="arsBack" class="sub-btn">戻る</button>
+    </div>
+  </div>
+
+  <div id="tour" class="overlay hidden">
+    <div class="panel">
+      <h2 id="tourTtl">トーナメント表</h2>
+      <div id="bracket"></div>
+      <p id="tourMsg"></p>
+      <p id="tourDesc" class="school-desc"></p>
+      <button id="tourGo" class="start">プレイボール</button>
+      <button id="tourQuit" class="sub-btn">タイトルへ</button>
     </div>
   </div>
 

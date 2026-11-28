@@ -24,6 +24,8 @@ body.practice .match-only,
 body:not(.practice) .practice-only,
 body:not(.vs) .vs-only,
 body.vs .no-vs,
+body:not(.tour) .tour-only,
+body.tour .no-tour,
 body:not(.pmode):not(.vs) .hand-sel,
 #arsenal:not(.relief) .relief-only { display: none !important; }
 
@@ -643,8 +645,9 @@ h2 { font-size: 34px; font-weight: 900; color: #ffd43a; }
   cursor: pointer;
 }
 .diffs button.sel { color: #10203a; background: #ffd43a; border-color: #ffd43a; }
-.modes { margin: 16px 0 0; }
-.modes button { padding: 11px 0; font-size: 16px; }
+/* モードは5つ: 上段に練習系の3つ、下段に試合・トーナメントを広めに並べる */
+.modes { margin: 16px 0 0; flex-wrap: wrap; }
+.modes button { flex: 1 1 calc(33.33% - 6px); padding: 11px 0; font-size: 16px; }
 .modes button.sel { color: #10203a; background: #6fe8ff; border-color: #6fe8ff; }
 .sel-lbl { margin-bottom: 6px; font-size: 12px; opacity: 0.7; }
 /* 対戦校: 7校を折り返して並べる（上段: 弱小〜強豪、下段: 強豪校の種類） */
@@ -729,6 +732,54 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
 .result-stats { display: flex; justify-content: center; gap: 22px; margin-bottom: 20px; font-size: 13px; opacity: 0.9; }
 .result-stats b { display: block; font-size: 24px; color: #ffd43a; }
 
+/* ---------- トーナメント表 ---------- */
+#bracket { margin: 14px 0 0; }
+/* 一番上の優勝枠。決勝の線がこの下端につながる */
+.tr-champ {
+  width: fit-content;
+  min-width: 128px;
+  margin: 0 auto;
+  padding: 4px 16px 6px;
+  font-size: 12px;
+  color: #9aa6b8;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+}
+.tr-champ b { display: block; font-size: 20px; line-height: 1.2; color: #cfd8e6; }
+.tr-champ.on { color: #ffd43a; border-color: #ffd43a; box-shadow: 0 0 18px rgba(255, 212, 58, 0.45); }
+.tr-champ.on b { color: #ffd43a; }
+.tr-champ.me b { color: #6fe8ff; }
+#bracket svg { display: block; width: 100%; height: auto; }
+.tr-b { fill: none; stroke: rgba(255, 255, 255, 0.3); stroke-width: 2; }
+/* 勝ち上がりの線 */
+.tr-w { fill: none; stroke: #ffd43a; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+/* これから自分が戦う試合 */
+.tr-n { fill: none; stroke: #6fe8ff; stroke-width: 3; stroke-dasharray: 7 5; animation: trDash 0.8s linear infinite; }
+@keyframes trDash { to { stroke-dashoffset: -12; } }
+#bracket text { fill: #9aa6b8; font-size: 16px; font-weight: 800; font-family: inherit; }
+#bracket text.on { fill: #ffd43a; }
+/* 学校名は組み合わせ表らしく縦書き */
+.tr-names { display: grid; grid-template-columns: repeat(8, 1fr); }
+.tr-names span {
+  justify-self: center;
+  min-height: 5.8em;
+  padding-top: 6px;
+  writing-mode: vertical-rl;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #cfd8e6;
+}
+.tr-names .me { color: #6fe8ff; font-weight: 900; }
+.tr-names .lost { opacity: 0.4; }
+.tr-names .champ { color: #ffd43a; }
+#bracket.draw .tr-names span { animation: trIn 0.35s both; animation-delay: calc(var(--i) * 70ms); }
+@keyframes trIn { 0% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 1; transform: none; } }
+#tourMsg { margin: 10px 0 4px; font-size: 18px; font-weight: 900; }
+#tourMsg:empty { display: none; }
+#tourMsg b { color: #ffd43a; }
+#tourMsg .me { color: #6fe8ff; }
+
 @media (max-width: 600px) {
   #board { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); padding: 6px 10px; gap: 10px; }
   #runs { font-size: 28px; }
@@ -744,11 +795,10 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   .panel { padding: 22px 18px 18px; }
   .lead { font-size: 14px; }
   .diffs button { padding: 11px 0; font-size: 14px; }
-  /* モードが4つあるので 2 個ずつ 2 段に並べる */
-  .modes { flex-wrap: wrap; }
-  .modes button { flex: 1 1 calc(50% - 4px); }
   .result-runs span { font-size: 60px; }
   .result-stats { gap: 16px; }
+  /* 表が縮むので得点の数字は大きめに（単位は表の座標） */
+  #bracket text { font-size: 24px; }
   #arsList { grid-template-columns: repeat(2, 1fr); gap: 6px; }
   button.ars { padding: 7px 8px; }
   .ars-head { gap: 4px; }
@@ -789,4 +839,12 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   button.ars { padding: 6px 8px; }
   button.ars small { display: none; }
   #arsCount { margin: 8px 0 6px; font-size: 15px; }
+  #bracket { margin-top: 8px; }
+  .tr-names span { min-height: 5.4em; font-size: 13px; }
+}
+
+/* 幅の狭いスマホ: モードのボタン（3つ並び）の文字が折り返さないように */
+@media (max-width: 360px) {
+  .modes button { font-size: 13px; }
+  .tr-names span { font-size: 12px; }
 }
