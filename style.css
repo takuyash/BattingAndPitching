@@ -241,6 +241,27 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   pointer-events: auto;
   touch-action: manipulation;
 }
+/* 打席のパス（向きボタンの下）。押すとその打者はアウト */
+#passBtn {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  top: calc(210px + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffb3a8;
+  background: rgba(10, 20, 35, 0.82);
+  border: 1px solid rgba(255, 106, 90, 0.55);
+  border-radius: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#passBtn small { font-weight: 400; opacity: 0.6; }
 #rotBtn b { min-width: 28px; padding: 1px 6px; border-radius: 4px; background: #ffd43a; color: #10203a; text-align: center; }
 #rotBtn small { font-weight: 400; opacity: 0.6; }
 #buntBtn {
@@ -273,6 +294,7 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   #timingBtn { top: calc(86px + env(safe-area-inset-top)); }
   #buntBtn { top: calc(120px + env(safe-area-inset-top)); }
   #rotBtn { top: calc(154px + env(safe-area-inset-top)); }
+  #passBtn { top: calc(188px + env(safe-area-inset-top)); }
 }
 
 /* 投球練習: 終了ボタン（打者情報の位置） */
@@ -330,7 +352,7 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
 #stamina i { width: 120px; height: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
 #stamina i b { display: block; width: 100%; height: 100%; background: #5fe07a; transition: width 0.3s; }
 /* 投手交代ボタン（スタミナの横）。右の数字は残りのリリーフの人数 */
-#reliefBtn {
+#reliefBtn, #ibbBtn {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -347,7 +369,9 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
   touch-action: manipulation;
 }
 #reliefBtn b { min-width: 18px; padding: 0 5px; border-radius: 4px; background: #6fe8ff; color: #10203a; text-align: center; }
-#reliefBtn small { font-weight: 400; opacity: 0.6; }
+#reliefBtn small, #ibbBtn small { font-weight: 400; opacity: 0.6; }
+/* 申告敬遠（投手交代の横） */
+#ibbBtn { margin-left: 0; }
 #reliefBtn:disabled { opacity: 0.4; cursor: default; }
 #reliefBtn:disabled b { background: rgba(255, 255, 255, 0.15); color: #9aa6b8; }
 #reliefBtn.warn { border-color: #ff8a5a; box-shadow: 0 0 10px rgba(255, 110, 60, 0.6); animation: reliefBlink 1.2s ease-in-out infinite; }

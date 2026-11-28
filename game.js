@@ -1170,16 +1170,7 @@
       if (stealOut) showMsg('盗塁死', was, 'bad');
       else showMsg('盗塁成功', `${was}　${sl.from + 1}塁へ`, 'good');
     }
-    if (walk) {
-      const spd = batterSpd();   // 打順を進める前に四死球の打者の走力を取る
-      game.bb++; game.batter++;  // bb: 四死球の数
-      game.balls = game.strikes = 0;
-      const sorted = runners.filter(r => !r.out).sort((a, b) => a.b - b.b);
-      let need = 1;
-      for (const r of sorted) { if (r.b === need) { r.target = r.b + 1; r.speed = 0.35; r.delay = 0; need++; } else break; }
-      runners.push({ b: 0, target: 1, speed: 0.35, delay: 0, out: false, batter: false, spd });
-      batterVisible = false;
-    }
+    if (walk) forceWalk();
     updateHUD();
     if (k3 || stealOut) outFx();
     if (k3 || walk) setBunt(false);
@@ -1187,6 +1178,40 @@
     // 走っている走者が次の投球までに塁に着くように速さを合わせる
     if (sl && !pitch.hbp) sl.r.speed = Math.max(STEAL_SPEED, (sl.r.target - sl.r.b) / (dur * 0.85) / (sl.r.spd || 1));
     toBetween(dur);
+  }
+
+  // 四死球・申告敬遠: 打者を一塁へ。詰まっている走者だけ押し出す
+  function forceWalk() {
+    const spd = batterSpd();   // 打順を進める前に四死球の打者の走力を取る
+    game.bb++; game.batter++;  // bb: 四死球の数
+    game.balls = game.strikes = 0;
+    const sorted = runners.filter(r => !r.out).sort((a, b) => a.b - b.b);
+    let need = 1;
+    for (const r of sorted) { if (r.b === need) { r.target = r.b + 1; r.speed = 0.35; r.delay = 0; need++; } else break; }
+    runners.push({ b: 0, target: 1, speed: 0.35, delay: 0, out: false, batter: false, spd });
+    batterVisible = false;
+  }
+  // 申告敬遠（自分が投げるとき、狙いを決めている間だけ）: 投げずに打者を一塁へ歩かせる。球数・スタミナは使わない
+  function intentionalWalk() {
+    if (practice || mode !== 'pitch' || game.state !== 'aim' || paused) return;
+    $('pitchSel').classList.add('lock');
+    meter = null;
+    forceWalk();
+    showMsg('申告敬遠', '打者は一塁へ', 'neutral', 1.6);
+    updateHUD();
+    toBetween(2.6);
+  }
+  // パス（自分が打つとき、投球の前だけ）: 打席を飛ばしてアウトにする
+  function passBat() {
+    if (practice || mode !== 'bat' || paused || game.outs >= 3 || !['between', 'windup'].includes(game.state)) return;
+    pitch = null; ballPos = null; ballTrail = [];
+    game.outs++; game.batter++;
+    game.balls = game.strikes = 0;
+    setBunt(false);
+    showMsg('パス', 'アウト', 'bad', 1.3);
+    updateHUD();
+    outFx();
+    toBetween(game.outs >= 3 ? 2.6 : 1.4);
   }
 
   // デッドボール: 打者の体を太さのある線分（カプセル）の集まりで表し、投球の軌道が実際に触れるかを調べる
@@ -1846,6 +1871,8 @@
     if (e.code === 'KeyP' || (e.code === 'Escape' && (!practice || paused))) { togglePause(); return; }
     if (paused) return;
     if (e.code === 'KeyC' && mode === 'pitch') { openRelief(); return; }
+    if (e.code === 'KeyE' && mode === 'pitch') { intentionalWalk(); return; }
+    if (e.code === 'KeyX' && mode === 'bat') { passBat(); return; }
     const sm = { KeyI: [0, 0.05], KeyK: [0, -0.05], KeyJ: [-0.05, 0], KeyL: [0.05, 0], KeyO: [0, 0] }[e.code];
     if (sm) { moveStance(sm[0], sm[1]); return; }
     if (e.code === 'KeyT' && mode === 'bat') { setTimingAid(!timingAid); return; }
@@ -2822,8 +2849,8 @@
     $('startBtn').textContent = tourOn ? '組み合わせ抽選' : 'プレイボール';
     $('help').textContent = practice
       ? 'マウスで狙う ／ クリックで投球 → リングが的に重なる瞬間にもう一度クリック ／ 1〜0・-・^・¥・@・[・;・:・,キーで球種 ／ Escで終了'
-      : P ? 'マウスで狙う ／ クリックで投球 → 縮むリングが的に重なる瞬間にもう一度クリック ／ 1〜6キーで球種 ／ Cで投手交代'
-      : touch ? '画面をなぞってカーソル移動 ／ ボタンでスイング' : 'マウスでカーソル移動 ／ クリック・スペースでスイング ／ I・J・K・Lで立ち位置';
+      : P ? 'マウスで狙う ／ クリックで投球 → 縮むリングが的に重なる瞬間にもう一度クリック ／ 1〜6キーで球種 ／ Cで投手交代 ／ Eで申告敬遠'
+      : touch ? '画面をなぞってカーソル移動 ／ ボタンでスイング' : 'マウスでカーソル移動 ／ クリック・スペースでスイング ／ I・J・K・Lで立ち位置 ／ Xでパス';
     $('swingBtn').textContent = P ? '投げる' : 'スイング';
     // 試合では対戦校を左上（スコアの上）に出す
     const lbl = $('runsLbl');
@@ -3044,6 +3071,8 @@
   radio('relHand', b => { pk.lefty = b.dataset.hand === 'L'; syncReliefSel(); renderArsenal(); });
   radio('relArm', b => { pk.arm = b.dataset.arm; syncReliefSel(); renderArsenal(); });
   $('reliefBtn').addEventListener('click', e => { e.currentTarget.blur(); openRelief(); });
+  $('ibbBtn').addEventListener('click', e => { e.currentTarget.blur(); intentionalWalk(); });
+  $('passBtn').addEventListener('click', e => { e.currentTarget.blur(); passBat(); });
   radio('schoolSel', b => { selSchool = b.dataset.school; $('schoolDesc').textContent = SCHOOLS[selSchool].desc; });
   $('schoolDesc').textContent = SCHOOLS[selSchool].desc;
   radio('innSel', b => { vsm.innings = +b.dataset.inn; });

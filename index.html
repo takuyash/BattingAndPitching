@@ -36,11 +36,12 @@
     <button id="pauseBtn" aria-label="一時停止">II</button>
     <button id="rotBtn" class="bat-only" title="打撃の四角の向きを変える（横・斜め・縦）">向き <b id="rotState">横</b><small class="pc-only">R</small></button>
     <button id="buntBtn" class="bat-only" aria-pressed="false" title="バントの構え（スイングの操作でバットを引く）">バント <b id="buntState">OFF</b><small class="pc-only">B</small></button>
+    <button id="passBtn" class="bat-only" title="この打席を飛ばす（アウトになる）">パス<small class="pc-only">X</small></button>
     <button id="timingBtn" class="bat-only" aria-pressed="true" title="打ち頃に打撃の枠が緑に光る">タイミング <b id="timingState">ON</b><small class="pc-only">T</small></button>
     <div id="live"></div>
     <div id="help"></div>
     <div id="pitchSel" class="pitch-only lock">
-      <div id="stamina" class="match-only">スタミナ<i><b id="staBar"></b></i><button id="reliefBtn" title="ブルペンから新しい投手を送る">投手交代 <b id="reliefLeft">3</b><small class="pc-only">C</small></button></div>
+      <div id="stamina" class="match-only">スタミナ<i><b id="staBar"></b></i><button id="reliefBtn" title="ブルペンから新しい投手を送る">投手交代 <b id="reliefLeft">3</b><small class="pc-only">C</small></button><button id="ibbBtn" title="投げずに打者を一塁へ歩かせる">申告敬遠<small class="pc-only">E</small></button></div>
       <div id="pitchBtns"></div>
     </div>
     <div id="stance" class="bat-only">
@@ -135,6 +136,7 @@
         <li>試合前に、ストレート以外で使う球種を<b>5つ</b>選ぶ</li>
         <li>スタミナは試合を通して持ち越し。イニングが変わると少し回復する</li>
         <li>投げている途中で<b>投手交代</b>ボタン<span class="pc-only">（Cキー）</span>からリリーフを送れる。腕・フォーム・持ち球を選び直せて、スタミナは満タン。1試合3人まで</li>
+        <li>守備では<b>申告敬遠</b><span class="pc-only">（Eキー）</span>で打者を歩かせ、攻撃では<b>パス</b><span class="pc-only">（Xキー）</span>で打席を飛ばせる（その打者はアウト）</li>
         <li class="no-tour">最終回の裏に後攻が勝ち越すとサヨナラ。同点なら引き分け</li>
         <li>操作はバッティング・ピッチングモードと同じ</li>
       </ul>
@@ -148,6 +150,7 @@
         <li>打ち頃になると打撃の枠が<b>緑に光る</b>。右上のボタン<span class="pc-only">（Tキー）</span>でオン・オフ</li>
         <li>右上の<b>向き</b>ボタン<span class="pc-only">（Rキー）</span>で打撃の四角を 横・斜め・縦 に回せる。高め・低めや内角・外角に合わせよう</li>
         <li>右上の<b>バント</b>ボタン<span class="pc-only">（Bキー）</span>で構える。紫の帯にボールが触れると転がる。スイングの操作でバットを引いて見送り。2ストライクからのファウルは三振</li>
+        <li>右上の<b>パス</b>ボタン<span class="pc-only">（Xキー）</span>で投球前に打席を飛ばせる。その打者はアウトになる</li>
       </ul>
       <ul class="howto pitch-only">
         <li class="match-only">試合前に、ストレート以外で使う球種を<b>5つ</b>選ぶ</li>
@@ -157,6 +160,7 @@
         <li class="touch-only"><b>画面をなぞって</b>コースを狙い、下のボタンで球種を選ぶ</li>
         <li class="touch-only"><b>投げるボタン</b>で投球開始。縮むリングが的に重なる瞬間にもう一度押す</li>
         <li>点線が変化の軌道。変化球で打者のタイミングと目線を外そう</li>
+        <li class="match-only"><b>申告敬遠</b>ボタン<span class="pc-only">（Eキー）</span>で、投げずに打者を一塁へ歩かせられる</li>
         <li class="match-only">ど真ん中は打たれる！ コーナーを突けば打ち損じが増える</li>
         <li><b>剛速球</b>は球が速いがスタミナを大きく使い荒れやすい。<b>ナックル</b>は揺れながらどこへ行くか投げた本人にも分からない。<b>イーファス</b>は高く山なりに放る超スローボールで、タイミングを大きく外せる</li>
         <li class="match-only">投げるほどスタミナが減り、球速とコントロールが落ちる。バテたら<b>投手交代</b>ボタン<span class="pc-only">（Cキー）</span>でリリーフを送ろう（1試合3人まで）</li>
