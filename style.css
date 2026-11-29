@@ -132,7 +132,7 @@ body.pmode #pitchInfo { display: none; }
 #pRight {
   position: absolute;
   right: calc(14px + env(safe-area-inset-right));
-  top: calc(86px + env(safe-area-inset-top));
+  top: calc(100px + env(safe-area-inset-top));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -819,7 +819,8 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   #stats { top: calc(70px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 11px; }
   #pSpeed { top: calc(96px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 12px; }
   #pSpeed b { font-size: 17px; }
-  #pRight { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+  /* スコアボード（ベースの図）・一時停止ボタンと重ならないよう、左の「〜回」「球速」の行より下に置く */
+  #pRight { top: calc(128px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   #batterInfo { font-size: 11px; max-width: 150px; }
   #help { font-size: 11px; }
   #live { font-size: 28px; }
@@ -848,7 +849,7 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   #stats { top: calc(64px + env(safe-area-inset-top)); }
   #pSpeed { top: calc(88px + env(safe-area-inset-top)); padding: 2px 10px; }
   #pSpeed b { font-size: 16px; }
-  #pRight { top: calc(64px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+  #pRight { top: calc(74px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   .modes { margin-top: 8px; }
   .modes button { padding: 7px 0; font-size: 14px; }
   #swingBtn { width: 84px; height: 84px; font-size: 15px; bottom: calc(16px + env(safe-area-inset-bottom)); }
