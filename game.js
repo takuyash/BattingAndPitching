@@ -677,6 +677,11 @@
   }
   const grade = v => (v >= 1.26 ? 'SS' : v >= 1.15 ? 'S' : v >= 1.07 ? 'A' : v >= 1.0 ? 'B' : v >= 0.93 ? 'C' : v >= 0.86 ? 'D' : 'E');
   const inningLbl = () => game.inning + '回' + (vs ? (isTop() ? '表' : '裏') : '');
+  // 球種ボタンと、右上の投手交代・申告敬遠は、狙いを決めている間だけ押せる
+  function lockPitchUI(on) {
+    $('pitchSel').classList.toggle('lock', on);
+    $('pitchCmds').classList.toggle('lock', on);
+  }
   function updateHUD() {
     $('runs').textContent = game.runs;
     dots('ballDots', game.balls, 3);
@@ -955,7 +960,7 @@
   function throwPitch() {
     game.state = 'windup'; game.st = 0;
     meter = { acc: null, grade: '' };
-    $('pitchSel').classList.add('lock');
+    lockPitchUI(true);
   }
   function lockMeter(auto) {
     if (!meter || meter.acc !== null || game.st < 0.1) return;
@@ -1009,7 +1014,7 @@
     game.state = 'aim';
     meter = null;
     setLive('');
-    $('pitchSel').classList.remove('lock');
+    lockPitchUI(false);
   }
   function nextInning() {
     game.inning++; game.outs = 0; game.balls = game.strikes = 0;
@@ -1041,7 +1046,7 @@
     const side = vsm.line[mode === 'bat' ? 'me' : 'cpu'];
     side[game.inning - 1] = side[game.inning - 1] || 0;
     cursor.x = 0; cursor.y = 0.78;
-    $('pitchSel').classList.add('lock');
+    lockPitchUI(true);
     $('pSpeed').textContent = '';
     resetFielders(true);
     const change = mode === 'bat' && pitcherDue(game.inning);
@@ -1194,7 +1199,7 @@
   // 申告敬遠（自分が投げるとき、狙いを決めている間だけ）: 投げずに打者を一塁へ歩かせる。球数・スタミナは使わない
   function intentionalWalk() {
     if (practice || mode !== 'pitch' || game.state !== 'aim' || paused) return;
-    $('pitchSel').classList.add('lock');
+    lockPitchUI(true);
     meter = null;
     forceWalk();
     showMsg('申告敬遠', '打者は一塁へ', 'neutral', 1.6);
@@ -2834,7 +2839,7 @@
     setBunt(false); buntK = 0;
     Object.assign(prac, { strikes: 0, perfect: 0, best: 0, miss: 0 });
     cpuMem.kmh = 146; cpuMem.last = '';
-    $('pitchSel').classList.add('lock');
+    lockPitchUI(true);
     $('pSpeed').textContent = '';
     resetFielders(true);
     cursor.x = 0; cursor.y = 0.78;

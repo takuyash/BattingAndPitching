@@ -128,10 +128,19 @@ body.playing #game { cursor: none; }
 #pSpeed b { font-size: 20px; font-weight: 800; color: #6fe8ff; font-variant-numeric: tabular-nums; }
 body.pmode #pitchInfo { display: none; }
 
-#batterInfo {
+/* ピッチング・試合: 右上に打者の情報、その下に投手交代・申告敬遠 */
+#pRight {
   position: absolute;
   right: calc(14px + env(safe-area-inset-right));
   top: calc(86px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+#pitchCmds { display: flex; gap: 6px; pointer-events: auto; transition: opacity 0.2s; }
+#pitchCmds.lock { opacity: 0.45; pointer-events: none; }
+#batterInfo {
   font-size: 12px;
   padding: 4px 10px;
   background: rgba(10, 20, 35, 0.6);
@@ -351,13 +360,12 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
 #stamina { display: flex; align-items: center; gap: 6px; font-size: 11px; text-shadow: 0 1px 3px #000; }
 #stamina i { width: 120px; height: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.18); border-radius: 4px; }
 #stamina i b { display: block; width: 100%; height: 100%; background: #5fe07a; transition: width 0.3s; }
-/* 投手交代ボタン（スタミナの横）。右の数字は残りのリリーフの人数 */
+/* 投手交代ボタン（右上・打者の情報の下）。右の数字は残りのリリーフの人数 */
 #reliefBtn, #ibbBtn {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-left: 6px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -370,8 +378,6 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
 }
 #reliefBtn b { min-width: 18px; padding: 0 5px; border-radius: 4px; background: #6fe8ff; color: #10203a; text-align: center; }
 #reliefBtn small, #ibbBtn small { font-weight: 400; opacity: 0.6; }
-/* 申告敬遠（投手交代の横） */
-#ibbBtn { margin-left: 0; }
 #reliefBtn:disabled { opacity: 0.4; cursor: default; }
 #reliefBtn:disabled b { background: rgba(255, 255, 255, 0.15); color: #9aa6b8; }
 #reliefBtn.warn { border-color: #ff8a5a; box-shadow: 0 0 10px rgba(255, 110, 60, 0.6); animation: reliefBlink 1.2s ease-in-out infinite; }
@@ -813,7 +819,8 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   #stats { top: calc(70px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 11px; }
   #pSpeed { top: calc(96px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 12px; }
   #pSpeed b { font-size: 17px; }
-  #batterInfo { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(8px + env(safe-area-inset-right)); font-size: 11px; max-width: 150px; }
+  #pRight { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
+  #batterInfo { font-size: 11px; max-width: 150px; }
   #help { font-size: 11px; }
   #live { font-size: 28px; }
   .panel { padding: 22px 18px 18px; }
@@ -841,7 +848,7 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   #stats { top: calc(64px + env(safe-area-inset-top)); }
   #pSpeed { top: calc(88px + env(safe-area-inset-top)); padding: 2px 10px; }
   #pSpeed b { font-size: 16px; }
-  #batterInfo { top: calc(64px + env(safe-area-inset-top)); left: auto; right: calc(8px + env(safe-area-inset-right)); }
+  #pRight { top: calc(64px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   .modes { margin-top: 8px; }
   .modes button { padding: 7px 0; font-size: 14px; }
   #swingBtn { width: 84px; height: 84px; font-size: 15px; bottom: calc(16px + env(safe-area-inset-bottom)); }
