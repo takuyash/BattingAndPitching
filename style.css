@@ -37,10 +37,18 @@ body.playing #game { cursor: none; }
 /* ---------- HUD ---------- */
 #hud { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 
-#board {
+/* 左上: スコアボード → 「〜回」の行 → 球速 を縦に並べる（ボードの高さが変わっても重ならない） */
+#topLeft {
   position: absolute;
   top: calc(14px + env(safe-area-inset-top));
   left: calc(14px + env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+#board {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -104,9 +112,6 @@ body.playing #game { cursor: none; }
 #pitchSpeed { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 #stats {
-  position: absolute;
-  left: calc(14px + env(safe-area-inset-left));
-  top: calc(86px + env(safe-area-inset-top));
   font-size: 12px;
   padding: 4px 10px;
   background: rgba(10, 20, 35, 0.6);
@@ -114,11 +119,8 @@ body.playing #game { cursor: none; }
 }
 #stats b { color: #ffd84a; margin-right: 6px; }
 
-/* ピッチング: 直前の投球の球速（「〜回」の行の下） */
+/* ピッチング: 直前の投球の球速（投手交代・申告敬遠の下） */
 #pSpeed {
-  position: absolute;
-  left: calc(14px + env(safe-area-inset-left));
-  top: calc(112px + env(safe-area-inset-top));
   padding: 3px 10px;
   font-size: 13px;
   background: rgba(10, 20, 35, 0.6);
@@ -128,7 +130,7 @@ body.playing #game { cursor: none; }
 #pSpeed b { font-size: 20px; font-weight: 800; color: #6fe8ff; font-variant-numeric: tabular-nums; }
 body.pmode #pitchInfo { display: none; }
 
-/* ピッチング・試合: 右上に打者の情報、その下に投手交代・申告敬遠 */
+/* ピッチング・試合: 右上に打者の情報（投手交代・申告敬遠は左上の「〜回」の行の下） */
 #pRight {
   position: absolute;
   right: calc(14px + env(safe-area-inset-right));
@@ -811,13 +813,14 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
 #tourMsg .me { color: #6fe8ff; }
 
 @media (max-width: 600px) {
-  #board { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); padding: 6px 10px; gap: 10px; }
+  #topLeft { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); gap: 6px; }
+  #board { padding: 6px 10px; gap: 10px; }
   #runs { font-size: 28px; }
   #pitchInfo { top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); min-width: 0; padding: 6px 10px; }
   #pitchName { font-size: 12px; }
   #pitchSpeed { font-size: 20px; }
-  #stats { top: calc(70px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 11px; }
-  #pSpeed { top: calc(96px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); font-size: 12px; }
+  #stats { font-size: 11px; }
+  #pSpeed { font-size: 12px; }
   #pSpeed b { font-size: 17px; }
   /* スコアボード（ベースの図）・一時停止ボタンと重ならないよう、左の「〜回」「球速」の行より下に置く */
   #pRight { top: calc(128px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
@@ -840,14 +843,14 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
 
 /* 横向きのスマホなど高さが低い画面 */
 @media (max-height: 500px) {
-  #board { top: calc(6px + env(safe-area-inset-top)); padding: 4px 10px; }
+  #topLeft { top: calc(6px + env(safe-area-inset-top)); gap: 4px; }
+  #board { padding: 4px 10px; }
   #runs { font-size: 24px; }
   .dots i { width: 10px; height: 10px; }
   .counts { gap: 2px; }
   #pitchInfo { top: calc(6px + env(safe-area-inset-top)); padding: 4px 10px; }
   #pitchSpeed { font-size: 18px; }
-  #stats { top: calc(64px + env(safe-area-inset-top)); }
-  #pSpeed { top: calc(88px + env(safe-area-inset-top)); padding: 2px 10px; }
+  #pSpeed { padding: 2px 10px; }
   #pSpeed b { font-size: 16px; }
   #pRight { top: calc(74px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); }
   .modes { margin-top: 8px; }

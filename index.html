@@ -19,6 +19,7 @@
   <canvas id="game"></canvas>
 
   <div id="hud" class="hidden">
+    <div id="topLeft">
     <div id="board">
       <div class="score"><span class="lbl" id="runsLbl">得点</span><span id="runs">0</span><span id="runsPlus"></span></div>
       <div class="counts match-only">
@@ -28,12 +29,13 @@
       </div>
       <div id="diamond" class="match-only"><i id="base2"></i><i id="base3"></i><i id="base1"></i></div>
     </div>
-    <div id="pitchInfo"><div id="pitchName"></div><div id="pitchSpeed"></div></div>
     <div id="stats"></div>
+    <div id="pitchCmds" class="lock pitch-only match-only"><button id="reliefBtn" title="ブルペンから新しい投手を送る">投手交代 <b id="reliefLeft">3</b><small class="pc-only">C</small></button><button id="ibbBtn" title="投げずに打者を一塁へ歩かせる">申告敬遠<small class="pc-only">E</small></button></div>
     <div id="pSpeed" class="pitch-only"></div>
+    </div>
+    <div id="pitchInfo"><div id="pitchName"></div><div id="pitchSpeed"></div></div>
     <div id="pRight" class="pitch-only match-only">
       <div id="batterInfo"></div>
-      <div id="pitchCmds" class="lock"><button id="reliefBtn" title="ブルペンから新しい投手を送る">投手交代 <b id="reliefLeft">3</b><small class="pc-only">C</small></button><button id="ibbBtn" title="投げずに打者を一塁へ歩かせる">申告敬遠<small class="pc-only">E</small></button></div>
     </div>
     <button id="quitBtn" class="practice-only">練習終了</button>
     <button id="pauseBtn" aria-label="一時停止">II</button>
