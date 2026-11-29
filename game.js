@@ -531,7 +531,12 @@
     bunt() { noise({ f: 1200, q: 1.2, dur: 0.07, gain: 0.35 }); tone({ f: 700, f2: 300, dur: 0.05, gain: 0.12, type: 'triangle' }); },
     mitt() { noise({ type: 'lowpass', f: 700, dur: 0.1, gain: 0.8 }); tone({ f: 160, f2: 70, dur: 0.08, gain: 0.35 }); },
     // 剛速球: 空気を裂く音と重い捕球音
-    heat() { noise({ f: 1800, f2: 5000, q: 2, dur: 0.3, gain: 0.22, at: 0.04 }); },
+    // lv: 速さの段階（1 剛速球 〜 4 190km/h 以上）。速いほど鋭く大きく、長く裂ける
+    heat(lv = 1) {
+      const k = lv - 1;
+      noise({ f: 1800 + k * 400, f2: 5000 + k * 1500, q: 2, dur: 0.3 + k * 0.08, gain: 0.22 + k * 0.07, at: 0.04 });
+      if (lv >= 3) tone({ f: 2400 + k * 400, f2: 600, dur: 0.25, gain: 0.05 * k, type: 'sawtooth' });
+    },
     bigMitt() { noise({ type: 'lowpass', f: 1200, dur: 0.14, gain: 1.0 }); tone({ f: 120, f2: 45, dur: 0.16, gain: 0.6 }); },
     glove() { noise({ type: 'lowpass', f: 900, dur: 0.07, gain: 0.35 }); },
     hbp() { noise({ type: 'lowpass', f: 450, dur: 0.12, gain: 0.9 }); tone({ f: 220, f2: 90, dur: 0.1, gain: 0.4 }); },
@@ -828,8 +833,22 @@
     }
     return pos;
   }
+  // 速さの演出の段階: 0 ふつう / 1 剛速球 / 2 170km/h〜 / 3 180km/h〜 / 4 190km/h〜（プロのギアチェンジなど）
+  function speedFx(p) {
+    return p.kmh >= 190 ? 4 : p.kmh >= 180 ? 3 : p.kmh >= 170 ? 2 : PITCHES[p.name].heat ? 1 : 0;
+  }
+  // 段階ごとの残像の長さ・太さ・色・濃さ、集中線の本数
+  const FX = [
+    { len: 6,  w: 1.6, rgb: '255,255,255', a: 0.45, lines: 0 },
+    { len: 14, w: 2.2, rgb: '140,215,255', a: 0.8,  lines: 0 },
+    { len: 18, w: 2.7, rgb: '110,235,255', a: 0.9,  lines: 12 },   // 青白く光る
+    { len: 23, w: 3.2, rgb: '255,190,70',  a: 0.95, lines: 26 },   // 炎のような橙
+    { len: 30, w: 3.8, rgb: '255,80,210',  a: 1,    lines: 48 },   // 紫がかった閃光
+  ];
   function releasePitch(now, p) {
     pitch = p || makePitch();
+    pitch.fx = speedFx(pitch);
+    if (pitch.fx >= 2) sfx.heat(pitch.fx);
     pitch.t0 = now;
     pitch.hbpS = hbpS(pitch);
     ballPos = pitch.rel.slice();
@@ -972,7 +991,7 @@
     if (meter.acc === null) lockMeter(true);
     releasePitch(now, makePlayerPitch());
     const def = PITCHES[pitch.name];
-    if (def.heat) sfx.heat();
+    if (def.heat && pitch.fx < 2) sfx.heat(1);   // 170km/h 以上は releasePitch で鳴らしている
     game.pitches++;
     if (practice) { updateHUD(); return; }
     pitch.cpu = planBatter(pitch);
@@ -1145,7 +1164,7 @@
   }
 
   function endPitch() {
-    if (!pitch.hbp) { if (PITCHES[pitch.name].heat) sfx.bigMitt(); else sfx.mitt(); }
+    if (!pitch.hbp) { if (pitch.fx >= 1) sfx.bigMitt(); else sfx.mitt(); }
     setLive('');
     lastCross = { p: pitch.cross, strike: pitch.swung || pitch.inZone };
     if (practice) { practicePitchResult(); return; }
@@ -1982,8 +2001,8 @@
       }
     }
 
-    // 剛速球は残像を長く引く
-    if (ballPos && st === 'pitch') { ballTrail.push(ballPos.slice()); if (ballTrail.length > (PITCHES[pitch.name].heat ? 14 : 6)) ballTrail.shift(); }
+    // 速い球ほど残像を長く引く
+    if (ballPos && st === 'pitch') { ballTrail.push(ballPos.slice()); while (ballTrail.length > FX[pitch.fx || 0].len) ballTrail.shift(); }
 
     // キャッチャーミット（ピッチングでは狙ったコースに構える）
     const mt = pitch && st === 'pitch' ? pitchPos(pitch, pitch.sEnd)
@@ -2396,21 +2415,53 @@
 
   function drawBall() {
     if (!ballPos) return;
+    const lv = game.state === 'pitch' && pitch ? pitch.fx || 0 : 0;
+    const fx = FX[lv];
+    const c = toCam(ballPos);
+    const s = c[2] >= NEAR ? proj(c) : null, r = s ? Math.max(2.2, cam.f * BALL_R / c[2]) : 0;
+    // 170km/h 以上: 球に向かう集中線（毎フレーム引き直してちらつかせる）。190km/h 以上は画面の縁も光る
+    if (s && fx.lines) {
+      if (lv >= 4) {
+        const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+        vg.addColorStop(0, 'rgba(255,80,210,0)'); vg.addColorStop(1, `rgba(255,80,210,${0.18 + Math.random() * 0.12})`);
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      }
+      const far = Math.hypot(W, H);
+      ctx.strokeStyle = `rgba(255,255,255,${0.1 + lv * 0.05})`;
+      for (let i = 0; i < fx.lines; i++) {
+        const ang = Math.random() * PI * 2, r0 = Math.max(r * 5, 50) + Math.random() * Math.min(W, H) * 0.3;
+        const dx = Math.cos(ang), dy = Math.sin(ang);
+        ctx.lineWidth = 1 + Math.random() * (lv - 1);
+        ctx.beginPath(); ctx.moveTo(s[0] + dx * r0, s[1] + dy * r0); ctx.lineTo(s[0] + dx * far, s[1] + dy * far); ctx.stroke();
+      }
+    }
     if (ballTrail.length > 1) {
-      const heat = game.state === 'pitch' && pitch && PITCHES[pitch.name].heat;
       for (let i = 1; i < ballTrail.length; i++) {
         const a = toCam(ballTrail[i - 1]), b = toCam(ballTrail[i]);
         if (a[2] < NEAR || b[2] < NEAR) continue;
         const sa = proj(a), sb = proj(b);
         const k = i / ballTrail.length;
-        ctx.strokeStyle = heat ? `rgba(140,215,255,${k * 0.8})` : `rgba(255,255,255,${k * 0.45})`;
-        ctx.lineWidth = Math.max(1.5, cam.f * BALL_R * (heat ? 2.2 : 1.6) / b[2]);
+        const w = Math.max(1.5, cam.f * BALL_R * fx.w / b[2]);
+        ctx.strokeStyle = `rgba(${fx.rgb},${k * fx.a})`;
+        ctx.lineWidth = w;
         ctx.beginPath(); ctx.moveTo(sa[0], sa[1]); ctx.lineTo(sb[0], sb[1]); ctx.stroke();
+        // 170km/h 以上は残像の芯を白く光らせる
+        if (lv >= 2) {
+          ctx.strokeStyle = `rgba(255,255,255,${k * 0.7})`;
+          ctx.lineWidth = w * 0.4;
+          ctx.beginPath(); ctx.moveTo(sa[0], sa[1]); ctx.lineTo(sb[0], sb[1]); ctx.stroke();
+        }
       }
     }
-    const c = toCam(ballPos);
-    if (c[2] < NEAR) return;
-    const s = proj(c), r = Math.max(2.2, cam.f * BALL_R / c[2]);
+    if (!s) return;
+    // 170km/h 以上: 球のまわりの光（速いほど大きく）
+    if (lv >= 2) {
+      const gr = r * (1.6 + lv * 0.7);
+      const gl = ctx.createRadialGradient(s[0], s[1], r * 0.5, s[0], s[1], gr);
+      gl.addColorStop(0, `rgba(${fx.rgb},0.75)`); gl.addColorStop(1, `rgba(${fx.rgb},0)`);
+      ctx.fillStyle = gl;
+      ctx.beginPath(); ctx.arc(s[0], s[1], gr, 0, PI * 2); ctx.fill();
+    }
     const g = ctx.createRadialGradient(s[0] - r * 0.3, s[1] - r * 0.3, r * 0.1, s[0], s[1], r);
     g.addColorStop(0, '#ffffff'); g.addColorStop(0.7, '#f1efe8'); g.addColorStop(1, '#b9b4a8');
     ctx.fillStyle = g;
