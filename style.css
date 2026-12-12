@@ -427,9 +427,14 @@ body.touch #pitchSel { left: calc(8px + env(safe-area-inset-left)); }
     transform: translateY(-100%);
     align-items: stretch;
   }
+  /* ボタンは試合と同じく文字に合わせた幅で左から詰める（横いっぱいに引き伸ばすと大きく見える）。
+     枠は下端（キャッチャーの上）を固定したまま上へ広げ、左上のスコアボード（投げた後の球速の行まで含めて約 130px）にかからない高さまで（上端が約 140px より下） */
   body.touch #pitchBtns {
-    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-    max-height: clamp(56px, calc(50vh - 250px), 96px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-content: flex-start;
+    max-height: clamp(56px, calc(50vh - 220px), 220px);
   }
 }
 /* スマホの投球練習以外（ピッチング・試合）は、以前どおり画面の下（投げるボタンの左）に横に並べる。スクロールの枠は使わない
@@ -916,8 +921,8 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   .modes { margin-top: 8px; }
   .modes button { padding: 7px 0; font-size: 14px; }
   #swingBtn { width: 84px; height: 84px; font-size: 15px; bottom: calc(16px + env(safe-area-inset-bottom)); }
-  /* 横向きは高さが低く横幅に余裕があるので 2 列。上のスコアボードと重ならないよう低めの枠にする */
-  body.touch #pitchBtns { grid-template-columns: repeat(2, auto); max-height: 40vh; }
+  /* 横向きは高さが低く横幅に余裕があるので 2 列。上のスコアボード（約 100px）と重ならない高さにする */
+  body.touch #pitchBtns { grid-template-columns: repeat(2, auto); max-height: 52vh; }
   #msg { top: 22%; }
   .panel { padding: 16px 20px 14px; }
   h1 { font-size: 28px; }
