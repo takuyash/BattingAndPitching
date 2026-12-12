@@ -741,6 +741,9 @@ button.sub-btn {
   border-radius: 8px;
   cursor: pointer;
 }
+/* 音のオン・オフ（タイトル・一時停止）。オフのときは赤みがかった色で分かるようにする */
+button.sound-btn { margin-right: 6px; }
+button.sound-btn.off { color: #ff9a8a; border-color: rgba(255, 120, 100, 0.5); }
 
 .howto { margin-top: 18px; text-align: left; font-size: 13px; line-height: 1.7; opacity: 0.85; list-style: none; }
 .howto li::before { content: "⚾ "; }

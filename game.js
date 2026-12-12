@@ -493,12 +493,29 @@
   // =========================================================
   //  サウンド (Web Audio)
   // =========================================================
-  let AC = null, NOISE = null;
+  let AC = null, NOISE = null, MASTER = null;
+  // 音のオン・オフ（保存しておく）。オフの間は新しい音を作らず、鳴っている途中の音（歓声の余韻など）も MASTER で消す
+  const SOUND_KEY = 'homerun-stadium-sound';
+  let soundOn = true;
+  try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch (e) { /* 保存領域が使えなければオン */ }
+  function setSound(on) {
+    soundOn = on;
+    try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch (e) { /* 保存できなくても続行 */ }
+    if (MASTER) MASTER.gain.setValueAtTime(on ? 1 : 0, AC.currentTime);
+    document.querySelectorAll('.sound-btn').forEach(b => {
+      b.textContent = on ? '🔊 音 ON' : '🔇 音 OFF';
+      b.setAttribute('aria-pressed', on);
+      b.classList.toggle('off', !on);
+    });
+  }
   function ac() {
+    if (!soundOn && !AC) return null;   // 一度も鳴らしていなければ AudioContext も作らない
     if (!AC) {
       const C = window.AudioContext || window.webkitAudioContext;
       if (!C) return null;
       AC = new C();
+      MASTER = AC.createGain();
+      MASTER.connect(AC.destination);
       const len = AC.sampleRate * 2;
       NOISE = AC.createBuffer(1, len, AC.sampleRate);
       const d = NOISE.getChannelData(0);
@@ -508,6 +525,7 @@
     return AC;
   }
   function noise(o) {
+    if (!soundOn) return;
     const a = ac(); if (!a) return;
     const t = a.currentTime + (o.delay || 0);
     const src = a.createBufferSource(); src.buffer = NOISE; src.loop = true;
@@ -519,10 +537,11 @@
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(o.gain || 0.5, t + (o.at || 0.003));
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
-    src.connect(flt); flt.connect(g); g.connect(a.destination);
+    src.connect(flt); flt.connect(g); g.connect(MASTER);
     src.start(t, Math.random()); src.stop(t + o.dur + 0.05);
   }
   function tone(o) {
+    if (!soundOn) return;
     const a = ac(); if (!a) return;
     const t = a.currentTime + (o.delay || 0);
     const os = a.createOscillator(); os.type = o.type || 'sine';
@@ -531,7 +550,7 @@
     const g = a.createGain();
     g.gain.setValueAtTime(o.gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
-    os.connect(g); g.connect(a.destination);
+    os.connect(g); g.connect(MASTER);
     os.start(t); os.stop(t + o.dur + 0.02);
   }
   const sfx = {
@@ -1908,6 +1927,7 @@
     // 投手交代の画面を開いている間は Esc で閉じるだけ
     if (arsMode === 'relief') { if (e.code === 'Escape') closeRelief(); return; }
     if (e.code === 'KeyP' || (e.code === 'Escape' && (!practice || paused))) { togglePause(); return; }
+    if (e.code === 'KeyM') { toggleSound(); return; }
     if (paused) return;
     if (e.code === 'KeyC' && mode === 'pitch') { openRelief(); return; }
     if (e.code === 'KeyE' && mode === 'pitch') { intentionalWalk(); return; }
@@ -3187,6 +3207,10 @@
     $('pause').classList.toggle('hidden', !on);
   }
   $('pauseBtn').addEventListener('click', () => togglePause(true));
+  // 音のオン・オフ（タイトルと一時停止の画面）。オンにしたときはその操作の中で AudioContext を作る（iOS は操作中でないと鳴らせない）
+  const toggleSound = () => { setSound(!soundOn); if (soundOn) ac(); };
+  document.querySelectorAll('.sound-btn').forEach(b => b.addEventListener('click', e => { toggleSound(); e.currentTarget.blur(); }));
+  setSound(soundOn);
   // フォーカスを残すとスペースキー（スイング）でボタンまで押されてしまうので外す
   $('timingBtn').addEventListener('click', e => { setTimingAid(!timingAid); e.currentTarget.blur(); });
   setTimingAid(timingAid);
