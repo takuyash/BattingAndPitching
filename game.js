@@ -114,6 +114,15 @@
     // arc: 山なりの高さ (m)。リリースと本塁上では 0 なので狙いの位置は変わらない
     'イーファス':   { sp: 0.48, bx: 0.0,   by: -0.1,  arc: 1.6, cost: 1.0, ctl: 1.25 },
   };
+  // 縦の変化（右投手基準・難易度などの倍率をかける前）
+  //   by にはストレートと同じ分の重力が含まれているとみなし、投げ方の倍率 A.by は回転による分（ストレートとの差）だけにかける
+  //   さらに遅い球ほど本塁までの時間が長く、重力で余計に落ちる（落ちる量は時間の2乗 ∝ 1/球速^2。ストレートとの差の分を足す）
+  const GRAV_K = 0.2;
+  function vBreak(def, A) {
+    const base = PITCHES['ストレート'].by, sp = def.sp * A.sp;
+    const grav = def.arc ? 0 : GRAV_K * (1 / (sp * sp) - 1);   // イーファスは山なり (arc) で表すので足さない
+    return base + (def.by - base) * A.by - grav;
+  }
   let D = DIFFS.normal;
 
   // ピッチングモード: 相手打者の強さ (rx/ry: バットの当たり範囲, read: 変化の見極め, adapt: 球速への対応)
@@ -787,7 +796,7 @@
     else if (Math.random() < 0.04) { tx = rand(-1.0, -0.82); ty = rand(0.5, 1.4); }   // すっぽ抜けて打者の体へ
     else { do { tx = rand(-0.5, 0.5); ty = rand(0.25, 1.35); } while (inZone(tx, ty)); }
     if (def.moving) return buildPitch(name, kmh, [tx, ty, 0], movingBrk(def.by, D.brk), MOVING_BEND);
-    const brk = [def.bx * A.bx * D.brk * rand(0.8, 1.15), def.by * A.by * D.brk * rand(0.8, 1.15), 0];
+    const brk = [def.bx * A.bx * D.brk * rand(0.8, 1.15), vBreak(def, A) * D.brk * rand(0.8, 1.15), 0];
     return buildPitch(name, kmh, [tx, ty, 0], brk, 2, (def.drop || 0) * D.brk * rand(0.8, 1.15));
   }
   // ストライクゾーンの際（四辺の枠線ぎりぎり）を狙う。枠線から内側 7cm〜外側 4cm の帯のどこか
@@ -919,7 +928,7 @@
   }
   function idealPitch(name) {
     const def = PITCHES[name], A = armStyle();
-    return buildPitch(name, P_VMAX * def.sp * A.sp, [cursor.x, cursor.y, 0], [def.bx * P_BRK * A.bx, def.by * P_BRK * A.by, 0], P_BEND, (def.drop || 0) * dropK(def.drop));
+    return buildPitch(name, P_VMAX * def.sp * A.sp, [cursor.x, cursor.y, 0], [def.bx * P_BRK * A.bx, vBreak(def, A) * P_BRK, 0], P_BEND, (def.drop || 0) * dropK(def.drop));
   }
   function makePlayerPitch() {
     const def = PITCHES[selPitch], acc = meter.acc, sta = stamina / 100, A = armStyle();
@@ -939,7 +948,7 @@
       const want = [def.bx * P_BRK, def.by * P_BRK, 0];
       return buildPitch(selPitch, kmh, add(tgt, sub(brk, want)), brk, MOVING_BEND);
     }
-    return buildPitch(selPitch, kmh, tgt, [def.bx * P_BRK * A.bx * rand(0.9, 1.1), def.by * P_BRK * A.by * rand(0.9, 1.1), 0], P_BEND, (def.drop || 0) * dropK(def.drop) * rand(0.9, 1.1));
+    return buildPitch(selPitch, kmh, tgt, [def.bx * P_BRK * A.bx * rand(0.9, 1.1), vBreak(def, A) * P_BRK * rand(0.9, 1.1), 0], P_BEND, (def.drop || 0) * dropK(def.drop) * rand(0.9, 1.1));
   }
 
   // CPU打者: 見えたコースと予想タイミングからスイングを決める
@@ -2917,7 +2926,7 @@
   // ピッチャー視点の変化方向（+x は画面左）
   function pitchArrow(n, lefty = myLefty, arm = myArm) {
     const d = PITCHES[n], A = ARM_STYLES[arm];
-    const by = d.by * A.by + (d.drop || 0), bx = (lefty ? -d.bx : d.bx) * A.bx;
+    const by = vBreak(d, A) + (d.drop || 0), bx = (lefty ? -d.bx : d.bx) * A.bx;
     return d.knuckle ? '?' : d.arc ? '⌒' : Math.hypot(bx, by) < 0.15 ? '●'
       : `<span class="arw" style="transform:rotate(${Math.round(Math.atan2(-by, -bx) / DEG)}deg)">→</span>`;
   }
