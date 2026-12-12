@@ -950,6 +950,38 @@
     if (!b || !box.clientHeight) return;
     if (b.offsetTop < box.scrollTop) box.scrollTop = b.offsetTop - 3;
     else if (b.offsetTop + b.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = b.offsetTop + b.offsetHeight - box.clientHeight + 3;
+    updatePitchBar();
+  }
+  // 球種ボタンの自前スクロールバー（ブラウザのものはスマホなどで勝手に消えるため）。スクロールできるときは常に表示する
+  function updatePitchBar() {
+    const box = $('pitchBtns'), wrap = $('pitchBox'), bar = $('pitchBar');
+    const can = box.clientHeight > 0 && box.scrollHeight > box.clientHeight + 1;
+    wrap.classList.toggle('scrollable', can);
+    if (!can) return;
+    const th = bar.clientHeight, h = Math.max(20, th * box.clientHeight / box.scrollHeight);
+    const top = (th - h) * box.scrollTop / (box.scrollHeight - box.clientHeight);
+    bar.firstChild.style.height = h + 'px';
+    bar.firstChild.style.transform = `translateY(${top}px)`;
+  }
+  {
+    const box = $('pitchBtns'), bar = $('pitchBar');
+    box.addEventListener('scroll', updatePitchBar, { passive: true });
+    window.addEventListener('resize', updatePitchBar);
+    // 画面に出た・ボタンが入れ替わった・枠の大きさが変わったときにも描き直す
+    if (window.ResizeObserver) new ResizeObserver(updatePitchBar).observe(box);
+    if (window.MutationObserver) new MutationObserver(updatePitchBar).observe(box, { childList: true });
+    // つまみのドラッグ・溝のタップ: 指の位置につまみの中心が来るようにスクロールする
+    let dragId = null;
+    const scrollTo = e => {
+      const r = bar.getBoundingClientRect(), h = bar.firstChild.offsetHeight;
+      const k = clamp((e.clientY - r.top - h / 2) / Math.max(1, r.height - h), 0, 1);
+      box.scrollTop = k * (box.scrollHeight - box.clientHeight);
+    };
+    bar.addEventListener('pointerdown', e => { dragId = e.pointerId; bar.setPointerCapture(e.pointerId); scrollTo(e); e.preventDefault(); e.stopPropagation(); });
+    bar.addEventListener('pointermove', e => { if (e.pointerId === dragId) scrollTo(e); });
+    const end = e => { if (e.pointerId === dragId) dragId = null; };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
   }
   function idealPitch(name) {
     const def = PITCHES[name], A = armStyle();

@@ -351,13 +351,27 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;   /* #hud は touch-action: none なので、この枠の中だけ指で縦スクロールできるようにする */
-  padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 212, 58, 0.7) rgba(255, 255, 255, 0.1);
+  /* ブラウザのスクロールバーはスマホや Mac では操作していないと消えるので隠し、代わりに #pitchBar を常に表示する */
+  scrollbar-width: none;
 }
-#pitchBtns::-webkit-scrollbar { width: 6px; }
-#pitchBtns::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.1); border-radius: 3px; }
-#pitchBtns::-webkit-scrollbar-thumb { background: rgba(255, 212, 58, 0.7); border-radius: 3px; }
+#pitchBtns::-webkit-scrollbar { display: none; }
+/* 自前のスクロールバー（スクロールできるときだけ出す）。つまみはドラッグでき、溝を押すとその位置へ動く */
+#pitchBox { position: relative; }
+#pitchBox.scrollable #pitchBtns { padding-right: 14px; }
+#pitchBar {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  touch-action: none;
+  cursor: pointer;
+}
+#pitchBox.scrollable #pitchBar { display: block; }
+#pitchBar i { position: absolute; left: 0; right: 0; top: 0; min-height: 20px; background: rgba(255, 212, 58, 0.85); border-radius: 4px; }
 #pitchBtns button {
   display: flex;
   align-items: center;
@@ -434,7 +448,6 @@ body.touch:not(.practice) #pitchBtns {
   justify-content: flex-start;
   max-height: none;
   overflow: visible;
-  padding-right: 0;
 }
 body.touch #pitchBtns button { padding: 8px 9px; font-size: 12px; }
 body.touch #pitchBtns i { display: none; }
