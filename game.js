@@ -925,6 +925,11 @@
   function selectPitch(name) {
     selPitch = name;
     document.querySelectorAll('#pitchBtns button').forEach(b => b.classList.toggle('sel', b.dataset.p === name));
+    // キーで選んだ球種が枠の外（スクロールで隠れている所）にあれば、見える位置までスクロールする
+    const box = $('pitchBtns'), b = box.querySelector('button.sel');
+    if (!b || !box.clientHeight) return;
+    if (b.offsetTop < box.scrollTop) box.scrollTop = b.offsetTop - 3;
+    else if (b.offsetTop + b.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = b.offsetTop + b.offsetHeight - box.clientHeight + 3;
   }
   function idealPitch(name) {
     const def = PITCHES[name], A = armStyle();

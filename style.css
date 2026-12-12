@@ -324,24 +324,40 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   cursor: pointer;
   pointer-events: auto;
 }
-/* 投球練習は全球種のボタンを幅を広げて 2 段に並べる */
-body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
-
 /* ---------- 球種選択 ---------- */
+/* 投手に重ならないよう、画面の左（キャッチャーの左の空いている所）に縦に並べる。
+   左上のスコアボードと重ならないよう、縦の中央より少し下に置く */
 #pitchSel {
   position: absolute;
-  left: 50%;
-  bottom: calc(36px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  left: calc(14px + env(safe-area-inset-left));
+  top: calc(50% + 30px);
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   pointer-events: auto;
   transition: opacity 0.2s;
 }
 #pitchSel.lock { opacity: 0.45; pointer-events: none; }
-#pitchBtns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+/* 球種が多いとき（投球練習など）は枠の高さを決めて縦にスクロールする。下の段が半端に見えるのがスクロールできる目印 */
+#pitchBtns {
+  position: relative;   /* 選んだボタンまでスクロールするときの offsetTop の基準 */
+  display: grid;
+  grid-template-columns: repeat(2, auto);   /* PC は 2 列 */
+  align-content: start;
+  gap: 6px;
+  max-height: min(44vh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;   /* #hud は touch-action: none なので、この枠の中だけ指で縦スクロールできるようにする */
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 212, 58, 0.7) rgba(255, 255, 255, 0.1);
+}
+#pitchBtns::-webkit-scrollbar { width: 6px; }
+#pitchBtns::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.1); border-radius: 3px; }
+#pitchBtns::-webkit-scrollbar-thumb { background: rgba(255, 212, 58, 0.7); border-radius: 3px; }
 #pitchBtns button {
   display: flex;
   align-items: center;
@@ -355,6 +371,7 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 #pitchBtns button.sel { color: #10203a; background: #ffd43a; border-color: #ffd43a; }
 #pitchBtns i { font-style: normal; font-size: 10px; opacity: 0.6; }
@@ -384,14 +401,23 @@ body.practice:not(.touch) #pitchSel { width: min(860px, calc(100vw - 32px)); }
 #reliefBtn:disabled b { background: rgba(255, 255, 255, 0.15); color: #9aa6b8; }
 #reliefBtn.warn { border-color: #ff8a5a; box-shadow: 0 0 10px rgba(255, 110, 60, 0.6); animation: reliefBlink 1.2s ease-in-out infinite; }
 @keyframes reliefBlink { 50% { box-shadow: 0 0 2px rgba(255, 110, 60, 0.2); } }
-body.touch #pitchSel {
-  left: calc(8px + env(safe-area-inset-left));
-  right: calc(126px + env(safe-area-inset-right));
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  transform: none;
-  align-items: flex-start;
+body.touch #pitchSel { left: calc(8px + env(safe-area-inset-left)); }
+/* 縦向きのスマホは左の空きが狭く（キャッチャーやミットにかかる）、上下に余裕があるので、
+   キャッチャーの上（スタンドのあたり）に横に並べる。下端はキャッチャーの頭（画面中央の約 45px 上）や高めに構えたミットより上、
+   枠の高さは上のスコアボードにかからない分だけ（最大 2 段半） */
+@media (orientation: portrait) {
+  body.touch #pitchSel {
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    top: calc(50% - 80px);
+    transform: translateY(-100%);
+    align-items: stretch;
+  }
+  body.touch #pitchBtns {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    max-height: clamp(56px, calc(50vh - 250px), 96px);
+  }
 }
-body.touch #pitchBtns { justify-content: flex-start; }
 body.touch #pitchBtns button { padding: 8px 9px; font-size: 12px; }
 body.touch #pitchBtns i { display: none; }
 body.touch.pmode #help { display: none; }
@@ -856,6 +882,8 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   .modes { margin-top: 8px; }
   .modes button { padding: 7px 0; font-size: 14px; }
   #swingBtn { width: 84px; height: 84px; font-size: 15px; bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* 横向きは高さが低く横幅に余裕があるので 2 列。上のスコアボードと重ならないよう低めの枠にする */
+  body.touch #pitchBtns { grid-template-columns: repeat(2, auto); max-height: 40vh; }
   #msg { top: 22%; }
   .panel { padding: 16px 20px 14px; }
   h1 { font-size: 28px; }
