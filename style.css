@@ -418,6 +418,24 @@ body.touch #pitchSel { left: calc(8px + env(safe-area-inset-left)); }
     max-height: clamp(56px, calc(50vh - 250px), 96px);
   }
 }
+/* スマホの投球練習以外（ピッチング・試合）は、以前どおり画面の下（投げるボタンの左）に横に並べる。スクロールの枠は使わない
+   （:not(.practice) で詳細度を上げて、上の左寄せ・縦向き・横向きの指定より優先させる） */
+body.touch:not(.practice) #pitchSel {
+  left: calc(8px + env(safe-area-inset-left));
+  right: calc(126px + env(safe-area-inset-right));
+  top: auto;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: none;
+  align-items: flex-start;
+}
+body.touch:not(.practice) #pitchBtns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
 body.touch #pitchBtns button { padding: 8px 9px; font-size: 12px; }
 body.touch #pitchBtns i { display: none; }
 body.touch.pmode #help { display: none; }
