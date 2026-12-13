@@ -744,9 +744,9 @@ h2 { font-size: 34px; font-weight: 900; color: #ffd43a; }
 .modes button { flex: 1 1 calc(33.33% - 6px); padding: 11px 0; font-size: 16px; }
 .modes button.sel { color: #10203a; background: #6fe8ff; border-color: #6fe8ff; }
 .sel-lbl { margin-bottom: 6px; font-size: 12px; opacity: 0.7; }
-/* 対戦校: 7校を折り返して並べる（上段: 弱小〜強豪、下段: 強豪校の種類） */
+/* 対戦校: 3つずつ折り返して並べ、最後のプロだけ横いっぱいにする */
 .diffs.schools { flex-wrap: wrap; margin-bottom: 6px; }
-.diffs.schools button { flex: 1 0 22%; font-size: 14px; }
+.diffs.schools button { flex: 1 0 30%; font-size: 13px; white-space: nowrap; }
 /* プロは別格（赤い枠） */
 .diffs.schools button.pro { border-color: #ff6a5a; color: #ffb3a8; }
 .diffs.schools button.pro.sel { color: #fff; background: linear-gradient(180deg, #e8453a, #a51e1e); border-color: #ff6a5a; }
@@ -862,6 +862,7 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   min-height: 5.8em;
   padding-top: 6px;
   writing-mode: vertical-rl;
+  text-align: start;   /* 名前の長さが違っても線のすぐ下から書き始める */
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -948,5 +949,6 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
 /* 幅の狭いスマホ: モードのボタン（3つ並び）の文字が折り返さないように */
 @media (max-width: 360px) {
   .modes button { font-size: 13px; }
+  .diffs.schools button { font-size: 11.5px; }
   .tr-names span { font-size: 12px; }
 }

@@ -102,21 +102,21 @@
     'カットボール': { sp: 0.95, bx: 0.14,  by: -0.12, w: 1 },
     // moving: 投げるたびに左右・上下どちらかへ手元で小さく不規則に動く（向きは投げた本人にも読めない）
     'ムービング':   { sp: 0.97, bx: 0.0,   by: -0.12, w: 1.2, moving: true, rd: -0.15 },
-    // 以下はピッチングモード専用 (cost: スタミナ消費, ctl: ばらつき倍率, rd: 打者の見極め補正)
+    // 以下は主にピッチングモード用。w があるものは相手投手（軟投派の技巧校）も投げる (cost: スタミナ消費, ctl: ばらつき倍率, rd: 打者の見極め補正)
     '剛速球':       { sp: 1.137,bx: 0.0,   by: -0.06, cost: 2.8, ctl: 1.35, heat: true },
     'ライジング':   { sp: 0.99, bx: 0.0,   by: -0.12, drop: 0.3, cost: 2.0 },
-    'ナックルカーブ': { sp: 0.8,  bx: 0.18,  by: -0.78 },
-    'スローカーブ': { sp: 0.62, bx: 0.26,  by: -0.8 },
+    'ナックルカーブ': { sp: 0.8,  bx: 0.18,  by: -0.78, w: 1 },
+    'スローカーブ': { sp: 0.62, bx: 0.26,  by: -0.8, w: 1 },
     // 縦スライダーは落ちる分の多くを手元の drop で表す（投げ方の倍率がかからず、アンダーでも鋭く落ちる）
     '縦スライダー': { sp: 0.87, bx: 0.12,  by: -0.28, drop: -0.35 },
     'スイーパー':   { sp: 0.84, bx: 0.55,  by: -0.12 },
-    'シンカー':     { sp: 0.9,  bx: -0.26, by: -0.45 },
+    'シンカー':     { sp: 0.9,  bx: -0.26, by: -0.45, w: 1.2 },
     // ツーシーム: シュートより速く小さく、腕の側へ少し曲がって沈む。スクリュー: カーブと左右逆向きに大きく曲がって落ちる遅い球
     'ツーシーム':   { sp: 0.96, bx: -0.16, by: -0.25 },
-    'スクリュー':   { sp: 0.74, bx: -0.36, by: -0.58 },
-    'ナックル':     { sp: 0.68, bx: 0.0,   by: 0.0,   cost: 1.2, rd: -0.5, knuckle: true },
+    'スクリュー':   { sp: 0.74, bx: -0.36, by: -0.58, w: 1 },
+    'ナックル':     { sp: 0.68, bx: 0.0,   by: 0.0,   cost: 1.2, rd: -0.5, knuckle: true, w: 0.8 },
     // arc: 山なりの高さ (m)。リリースと本塁上では 0 なので狙いの位置は変わらない
-    'イーファス':   { sp: 0.48, bx: 0.0,   by: -0.1,  arc: 1.6, cost: 1.0, ctl: 1.25 },
+    'イーファス':   { sp: 0.48, bx: 0.0,   by: -0.1,  arc: 1.6, cost: 1.0, ctl: 1.25, w: 0.5 },
   };
   // 縦の変化（右投手基準・難易度などの倍率をかける前）
   //   by にはストレートと同じ分の重力が含まれているとみなし、投げ方の倍率 A.by は回転による分（ストレートとの差）だけにかける
@@ -140,6 +140,9 @@
   const ALL_TYPES = DIFFS.hard.types;
   // def: 自分が打つときの相手守備
   //   field: 野手の走る速さ, react: 打球への反応の遅さ（倍率）, arm: 送球の速さ, hold: 捕ってから投げるまでの時間（倍率）, err: アウトになる打球でエラーする確率
+  const KING_DEF = { field: 1.12, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 };   // 絶対王者の守備（鉄壁の守備校も同じ）
+  // 軟投派の持ち球: 速い球は少なく、遅い球と大きな変化球で緩急をつける
+  const SOFT_TYPES = ['ストレート', 'カーブ', 'スローカーブ', 'ナックルカーブ', 'スライダー', 'チェンジアップ', 'シンカー', 'スクリュー', 'ナックル', 'イーファス'];
   const SCHOOLS = {
     weak:   { name: '弱小校',     desc: '球は遅く打線も非力。守備もおぼつかない。のびのび打って投げよう', bat: DIFFS.easy, pit: PDIFFS.easy,
               def: { field: 0.85, react: 1.4, arm: 0.75, hold: 1.4, err: 0.12 } },
@@ -156,9 +159,15 @@
     speed:  { name: '機動力の雄', desc: '絶対王者に並ぶ俊足ぞろいで守備も堅い。内野ゴロでも気が抜けない',
               bat: DIFFS.hard, pit: { ...PDIFFS.hard, read: 0.66, steal: 0.12 },
               def: { field: 1.12, react: 0.85, arm: 1.08, hold: 0.82, err: 0.015 } },
+    soft:   { name: '軟投派の技巧校', desc: '球は遅いが変化量は全国一。ナックルや超スローボールも交えて四隅を突き、緩急で翻弄する',
+              bat: { ...DIFFS.normal, brk: 1.65, types: SOFT_TYPES, edge: 0.4 }, pit: PDIFFS.normal,
+              def: { field: 1.0, react: 0.95, arm: 1.0, hold: 0.95, err: 0.025 } },
+    wall:   { name: '鉄壁の守備校', desc: '守備は絶対王者に並ぶ堅さでエラーはほぼなし。打線は非力なので、少ない点を争う試合になる',
+              bat: DIFFS.normal, pit: PDIFFS.normal,
+              def: KING_DEF },
     king:   { name: '絶対王者',   desc: '全国制覇の最強校。投打走守すべてが超高校級',
               bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92, steal: 0.12 },
-              def: { field: 1.12, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 } },
+              def: KING_DEF },
     pro:    { name: 'プロ',       desc: 'プロ野球チーム。打線は全員S以上、主軸はSS。180km/h級の剛速球と鋭い変化球、鉄壁の守備。点を取られるとギアチェンジしてさらに加速',
               bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9, steal: 0.12 },
               def: { field: 1.16, react: 0.75, arm: 1.25, hold: 0.75, err: 0.002 } },
@@ -171,7 +180,9 @@
   // 試合モードの相手投手の球速 (km/h)。vmax がストレートの最速（変化球はこれに球種ごとの倍率がかかる）
   const VS_VELO = {
     weak:   { vmin: 82,  vmax: 100 },
+    soft:   { vmin: 105, vmax: 125 },
     slug:   { vmin: 115, vmax: 136 },
+    wall:   { vmin: 118, vmax: 140 },
     mid:    { vmin: 120, vmax: 142 },
     speed:  { vmin: 128, vmax: 148 },
     strong: { vmin: 138, vmax: 155 },
@@ -218,6 +229,8 @@
     mid:    { lv: 0.98, lo: 0.8,  hi: 1.12 },                          // A がちらほら
     ace:    { lv: 0.98, lo: 0.8,  hi: 1.12 },                          // 打線は並
     speed:  { lv: 1.0,  lo: 0.84, hi: 1.2,  add: { pow: -0.04 }, as: { spd: 'king' } },   // 走力だけ絶対王者と同じ
+    soft:   { lv: 0.98, lo: 0.8,  hi: 1.12, add: { con: 0.03, eye: 0.04, pow: -0.05 } },   // 中堅校より少し巧いが長打は少ない
+    wall:   { lv: 0.93, lo: 0.78, hi: 1.08 },                          // 弱小校よりはまし、中堅校より非力
     strong: { lv: 1.04, lo: 0.88, hi: 1.14 },                          // A が多め（S はなし）
     king:   { lv: 1.11, lo: 1.07, hi: 1.25 },                          // 全能力 A 以上、得意な能力は S
     pro:    { lv: 1.22, lo: 1.18, hi: 1.36 },                          // 絶対王者 +0.11 = ちょうど1ランク上（A→S, S→SS）
@@ -825,6 +838,7 @@
     else if (Math.random() < 0.6) { tx = rand(-0.2, 0.2); ty = rand(0.52, 1.04); }
     else if (Math.random() < 0.04) { tx = rand(-1.0, -0.82); ty = rand(0.5, 1.4); }   // すっぽ抜けて打者の体へ
     else { do { tx = rand(-0.5, 0.5); ty = rand(0.25, 1.35); } while (inZone(tx, ty)); }
+    if (def.knuckle) return knucklePitch(name, kmh, [tx, ty, 0], D.brk);
     if (def.moving) return buildPitch(name, kmh, [tx, ty, 0], movingBrk(def.by, D.brk), MOVING_BEND);
     const brk = [def.bx * A.bx * D.brk * rand(0.8, 1.15), vBreak(def, A) * D.brk * rand(0.8, 1.15), 0];
     return buildPitch(name, kmh, [tx, ty, 0], brk, 2, (def.drop || 0) * D.brk * rand(0.8, 1.15));
@@ -839,6 +853,13 @@
       case 2: return [x, ZONE.y0 - d];   // 低め
       default: return [x, ZONE.y1 + d];  // 高め
     }
+  }
+  // ナックル: 行き先が少しぶれ、途中で揺れる。k: 揺れの大きさの倍率
+  function knucklePitch(name, kmh, tgt, k) {
+    const brk = [rand(-0.18, 0.18), rand(-0.25, 0.05), 0];
+    const p = buildPitch(name, kmh, add(tgt, brk), brk);
+    p.wob = { ax: rand(0.04, 0.08) * k * (Math.random() < 0.5 ? -1 : 1), ay: rand(0.03, 0.06) * k, f: rand(2, 3.5) * PI * 2, ph: rand(0, PI * 2) };
+    return p;
   }
   // ムービングの変化: 向き（シュート・カット・沈む方向のどれか寄り）と大きさを毎回ランダムに。手元で急に効く
   const MOVING_BEND = 4;
@@ -1002,13 +1023,7 @@
     const sd = (0.025 + (1 - acc) * 0.17 + (1 - sta) * 0.06) * (def.ctl || 1);
     const tgt = [cursor.x + gauss() * sd, cursor.y + gauss() * sd, 0];
     const kmh = P_VMAX * def.sp * A.sp * (0.94 + 0.06 * acc) * (0.92 + 0.08 * sta) * rand(0.985, 1.01);
-    if (def.knuckle) {
-      // ナックルは投げた本人にも行き先が読めない
-      const brk = [rand(-0.18, 0.18), rand(-0.25, 0.05), 0];
-      const p = buildPitch(selPitch, kmh, add(tgt, brk), brk);
-      p.wob = { ax: rand(0.04, 0.08) * P_BRK * (Math.random() < 0.5 ? -1 : 1), ay: rand(0.03, 0.06) * P_BRK, f: rand(2, 3.5) * PI * 2, ph: rand(0, PI * 2) };
-      return p;
-    }
+    if (def.knuckle) return knucklePitch(selPitch, kmh, tgt, P_BRK);   // 投げた本人にも行き先が読めない
     if (def.moving) {
       // 狙った位置からどちらへずれるかは投げた本人にも読めない
       const brk = movingBrk(def.by, P_BRK);
@@ -2821,7 +2836,7 @@
   }
 
   // =========================================================
-  //  トーナメント（プロを除く7校＋自分の8チーム。抽選で組み合わせを決め、3連勝で優勝）
+  //  トーナメント（プロを除く9校から抽選で選んだ7校＋自分の8チーム。抽選で組み合わせを決め、3連勝で優勝）
   // =========================================================
   const TOUR_TEAMS = Object.keys(SCHOOLS).filter(k => k !== 'pro');
   const TOUR_ROUNDS = ['1回戦', '準決勝', '決勝'];
@@ -2832,6 +2847,8 @@
     slug:   { atk: 1.4,  def: 0.9 },
     ace:    { atk: 0.95, def: 1.5 },
     speed:  { atk: 1.15, def: 1.2 },
+    soft:   { atk: 0.95, def: 1.3 },
+    wall:   { atk: 0.8,  def: 1.45 },
     strong: { atk: 1.25, def: 1.3 },
     king:   { atk: 1.6,  def: 1.7 },
   };
@@ -2846,8 +2863,8 @@
   const tourOpp = () => tourTeams(tour.round, myMatch(tour.round)).find(k => k !== 'me');
   const tourDone = () => tour.out || tour.champ === 'me';
   function newTour() {
-    const s = ['me', ...TOUR_TEAMS];
-    for (let i = s.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [s[i], s[j]] = [s[j], s[i]]; }
+    const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const s = shuffle(['me', ...shuffle([...TOUR_TEAMS]).slice(0, 2 ** TOUR_ROUNDS.length - 1)]);   // 出場校は毎回変わる
     Object.assign(tour, { slots: s, res: TOUR_ROUNDS.map(() => []), round: 0, out: false, champ: null });
   }
   // CPU 同士の試合（b が後攻）。1イニングの得点は平均 l の幾何分布（無得点の回が多く、ときどき大量点）
