@@ -203,7 +203,7 @@
   const holdT = t => t * (D.hold || 1);
   const reactT = f => f.re * (D.react || 1);
   // 相手打線 (con: ミート, pow: パワー, eye: 選球眼)
-  // spd: 走力（塁間を走る速さの倍率）
+  // spd: 走力（実際に走る速さはランクごとに FIRST_T で決まる）
   const LINEUP = [
     { con: 1.08, pow: 0.85, eye: 1.2,  spd: 1.18 }, { con: 1.04, pow: 0.88, eye: 1.1,  spd: 1.1 },  { con: 1.1,  pow: 1.05, eye: 1.15, spd: 1.02 },
     { con: 0.98, pow: 1.22, eye: 1.0,  spd: 0.86 }, { con: 0.97, pow: 1.12, eye: 0.95, spd: 0.92 }, { con: 1.0,  pow: 1.0,  eye: 1.0,  spd: 1.0 },
@@ -1148,7 +1148,7 @@
     const tb = tourOn && game.inning > vsm.innings;
     if (tb) {
       const L = lineup(), n = L.length;
-      const spd = k => (mode === 'pitch' ? L[((game.batter - k) % n + n) % n].spd * (D.spd || 1) : 1);
+      const spd = k => (mode === 'pitch' ? rankSpd(L[((game.batter - k) % n + n) % n].spd) * (D.spd || 1) : 1);
       runners = [2, 1].map(b => ({ b, target: b, speed: 0.27, delay: 0, out: false, batter: false, spd: spd(b) }));
     }
     applyModeUI();
@@ -1565,9 +1565,13 @@
     if (i < 0) return S[0].slice();
     return mix(S[i], S[i + 1], f - i);
   }
-  // 打者の走力（バッティングモードの自分は 1）
-  const batterSpd = () => (mode === 'pitch' ? lineup()[game.batter % lineup().length].spd * (D.spd || 1) : 1);
-  const runT = n => 0.5 + n * 3.7 / batterSpd();   // 打者走者が n 塁に到達する時刻
+  // 走力のランクごとの、打ってから一塁に到達するまでの時間 (秒)。同じランクなら同じ速さで走る
+  const FIRST_T = { SS: 3.4, S: 3.7, A: 3.95, B: 4.2, C: 4.45, D: 4.75, E: 5.1 };
+  const START_T = 0.5, BASE_T = 3.7;   // 走り出すまでの時間, 標準（B）の走者が塁間を走る時間
+  const rankSpd = v => BASE_T / (FIRST_T[grade(v)] - START_T);   // 走力 → ランクで決まる走る速さの倍率（B が 1）
+  // 打者の走る速さ（バッティングモードの自分は 1 = B）
+  const batterSpd = () => (mode === 'pitch' ? rankSpd(lineup()[game.batter % lineup().length].spd) * (D.spd || 1) : 1);
+  const runT = n => START_T + n * BASE_T / batterSpd();   // 打者走者が n 塁に到達する時刻
 
   // 打球にいちばん早く追いつける野手（捕球位置・時刻）。誰も追いつけなければ null
   function findCatch(sim, fair) {
@@ -1757,13 +1761,13 @@
   }
   // 外野フライのタッチアップ: 捕球後に塁を離れ、飛距離が十分なら次の塁へ進む
   // （前の走者が進まない限り後ろの走者は進めない）
-  const TAG_DIST = { 3: 50, 2: 72, 1: 95 };   // 元の塁ごとに必要な飛距離 (m)
+  const TAG_DIST = { 3: 50, 2: 72, 1: 95 };   // 元の塁ごとに必要な飛距離 (m)。走力で割るので、俊足ほど浅いフライでも進める
   function tagUp(pl, catchT) {
     const live = runners.filter(r => !r.out).sort((a, b) => b.b - a.b);
     let open = true, lead = null, arrive = 0;
     for (const r of live) {
       const from = Math.round(r.b);
-      if (!open || pl.dist < TAG_DIST[from]) { open = false; continue; }
+      if (!open || pl.dist < TAG_DIST[from] / (r.spd || 1)) { open = false; continue; }
       r.target = from + 1; r.speed = 0.3; r.delay = catchT + 0.15;
       arrive = Math.max(arrive, r.delay + 1 / (r.speed * (r.spd || 1)));
       if (!lead) lead = r;
