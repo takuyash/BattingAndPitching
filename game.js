@@ -147,20 +147,20 @@
               def: { field: 1.0, react: 1.0, arm: 1.0, hold: 1.0, err: 0.04 } },
     strong: { name: '強豪校',     desc: '甲子園常連。投打ともに隙がない', bat: DIFFS.hard, pit: { ...PDIFFS.hard, steal: 0.05 },
               def: { field: 1.06, react: 0.88, arm: 1.1, hold: 0.88, err: 0.015 } },
-    slug:   { name: '強打の名門', desc: '投手はそこそこだが、打線は長打力抜群。守備は少し雑',
+    slug:   { name: '強打の名門', desc: '投手はそこそこだが、長打力は絶対王者に並ぶ。守備は少し雑',
               bat: DIFFS.normal, pit: { rx: 0.15, ry: 0.11, win: 0.095, read: 0.6, adapt: 0.8, field: 0.95 },
               def: { field: 0.95, react: 1.12, arm: 1.0, hold: 1.12, err: 0.06 } },
     ace:    { name: '投手王国',   desc: '150km/h超えのエースと鋭い変化球。打線は並',
               bat: { ...DIFFS.hard, brk: 1.4 }, pit: PDIFFS.normal,
               def: { field: 1.04, react: 0.95, arm: 1.05, hold: 0.95, err: 0.025 } },
-    speed:  { name: '機動力の雄', desc: '俊足ぞろいで守備も堅い。内野ゴロでも気が抜けない',
+    speed:  { name: '機動力の雄', desc: '絶対王者に並ぶ俊足ぞろいで守備も堅い。内野ゴロでも気が抜けない',
               bat: DIFFS.hard, pit: { ...PDIFFS.hard, read: 0.66, steal: 0.12 },
               def: { field: 1.12, react: 0.85, arm: 1.08, hold: 0.82, err: 0.015 } },
-    king:   { name: '絶対王者',   desc: '全国制覇の最強校。投打走すべてが一枚上',
-              bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92, steal: 0.07 },
-              def: { field: 1.1, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 } },
+    king:   { name: '絶対王者',   desc: '全国制覇の最強校。投打走守すべてが超高校級',
+              bat: { ...DIFFS.hard, brk: 1.45, types: ALL_TYPES }, pit: { rx: 0.155, ry: 0.115, win: 0.1, read: 0.72, adapt: 0.86, field: 0.92, steal: 0.12 },
+              def: { field: 1.12, react: 0.82, arm: 1.15, hold: 0.82, err: 0.005 } },
     pro:    { name: 'プロ',       desc: 'プロ野球チーム。打線は全員S以上、主軸はSS。180km/h級の剛速球と鋭い変化球、鉄壁の守備。点を取られるとギアチェンジしてさらに加速',
-              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9, steal: 0.07 },
+              bat: { ...DIFFS.hard, brk: 1.55, types: ALL_TYPES, edge: 0.5 }, pit: { rx: 0.16, ry: 0.12, win: 0.11, read: 0.8, adapt: 0.92, field: 0.9, steal: 0.12 },
               def: { field: 1.16, react: 0.75, arm: 1.25, hold: 0.75, err: 0.002 } },
   };
   let selSchool = 'mid';
@@ -210,17 +210,17 @@
     { con: 0.94, pow: 0.95, eye: 0.9,  spd: 1.08 }, { con: 0.9,  pow: 0.88, eye: 0.85, spd: 0.95 }, { con: 0.84, pow: 0.8,  eye: 0.8,  spd: 0.9 },
   ];
   // 試合モードの対戦校ごとの打線。試合開始時に作る
-  //   lv: チームの基本能力, lo/hi: 能力の下限・上限, add: チーム特有の上乗せ
+  //   lv: チームの基本能力, lo/hi: 能力の下限・上限, add: チーム特有の上乗せ, as: その能力だけ別のチームの設定で作る
   //   ランクの目安は grade(): SS ≥1.26, S ≥1.15, A ≥1.07, B ≥1.0, C ≥0.93, D ≥0.86, E それ未満
   const VS_LINEUP = {
     weak:   { lv: 0.88, lo: 0.74, hi: 1.06 },                          // 最高でも B
-    slug:   { lv: 0.99, lo: 0.82, hi: 1.22, add: { pow: 0.09 } },     // 長打力。クリーンナップは S も
+    slug:   { lv: 0.99, lo: 0.82, hi: 1.22, as: { pow: 'king' } },    // パワーだけ絶対王者と同じ
     mid:    { lv: 0.98, lo: 0.8,  hi: 1.12 },                          // A がちらほら
     ace:    { lv: 0.98, lo: 0.8,  hi: 1.12 },                          // 打線は並
-    speed:  { lv: 1.0,  lo: 0.84, hi: 1.2,  add: { spd: 0.1, pow: -0.04 } },
+    speed:  { lv: 1.0,  lo: 0.84, hi: 1.2,  add: { pow: -0.04 }, as: { spd: 'king' } },   // 走力だけ絶対王者と同じ
     strong: { lv: 1.04, lo: 0.88, hi: 1.14 },                          // A が多め（S はなし）
-    king:   { lv: 1.11, lo: 1.07, hi: 1.26 },                          // ほぼ A、クリーンナップは S
-    pro:    { lv: 1.21, lo: 1.15, hi: 1.36 },                          // 全員 S 以上、クリーンナップは SS
+    king:   { lv: 1.11, lo: 1.07, hi: 1.25 },                          // 全能力 A 以上、得意な能力は S
+    pro:    { lv: 1.22, lo: 1.18, hi: 1.36 },                          // 絶対王者 +0.11 = ちょうど1ランク上（A→S, S→SS）
   };
   // 打順ごとの役割（1・2番: 俊足巧打、3〜5番: クリーンナップ、下位打線は控えめ）
   const ORDER_ROLE = [
@@ -229,10 +229,13 @@
     { con: -0.03, pow: -0.04, eye: -0.05, spd: 0.04 }, { con: -0.06, pow: -0.08, eye: -0.08, spd: -0.02 }, { con: -0.1, pow: -0.12, eye: -0.12, spd: -0.05 },
   ];
   function makeLineup(school) {
-    const L = VS_LINEUP[school];
+    const as = VS_LINEUP[school].as || {};
     return ORDER_ROLE.map(r => {
       const b = {};
-      for (const k of ['con', 'pow', 'eye', 'spd']) b[k] = Math.round(clamp(L.lv + r[k] + ((L.add && L.add[k]) || 0) + rand(-0.03, 0.03), L.lo, L.hi) * 100) / 100;
+      for (const k of ['con', 'pow', 'eye', 'spd']) {
+        const L = VS_LINEUP[as[k] || school];
+        b[k] = Math.round(clamp(L.lv + r[k] + ((L.add && L.add[k]) || 0) + rand(-0.03, 0.03), L.lo, L.hi) * 100) / 100;
+      }
       return b;
     });
   }
