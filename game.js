@@ -763,6 +763,9 @@
       $('stats').innerHTML = `${vs ? `<b>${inningLbl()}</b> ` : ''}<b>${handLbl()}</b>${gearOn() && gear ? ` <b class="gearTag">GEAR${gear}</b>` : ''} 安打 <b>${game.hits}</b> 本塁打 <b>${game.hrs}</b> 最長 <b>${game.best ? Math.round(game.best) + 'm' : '-'}</b>`;
     }
     if (vs) { const t = vsTotals(); $('runs').textContent = `${t.me}-${t.cpu}`; }
+    $('stealBtn').disabled = !stealSign && !stealRunner();
+    $('weather').textContent = weather.lbl;
+    $('weather').title = weather.sub;
   }
   // =========================================================
   //  得点・アウトの演出（画面中央の帯テロップ・スコアボードの光・効果音）
@@ -821,6 +824,41 @@
   }
 
   // =========================================================
+  //  天候（試合ごとにランダムで決まる。投球練習はいつも晴れ）
+  // =========================================================
+  //   wind: 風 [x, z] (m/s。+z がセンター方向、+x がライト方向)。打球の空気抵抗を風との相対速度で計算する
+  //   rain: ボールが滑って両チームの投手の制球が乱れ、守備のエラーが増え、ゴロが転がりにくい
+  //   heat: 猛暑で自分の投手のスタミナの減りが早い
+  const WEATHERS = [
+    { id: 'sunny', w: 4,   icon: '☀', name: '晴れ' },
+    { id: 'tail',  w: 1.5, icon: '🌬', name: '追い風' },
+    { id: 'head',  w: 1.5, icon: '🌬', name: '向かい風' },
+    { id: 'cross', w: 1.2, icon: '🌬', name: '横風' },
+    { id: 'rain',  w: 1.2, icon: '☔', name: '雨', rain: true },
+    { id: 'heat',  w: 1,   icon: '🔥', name: '猛暑', heat: true },
+  ];
+  const RAIN_CTL = 1.35, RAIN_ERR = 0.03, HEAT_COST = 1.3;
+  const makeWeather = (def, wind = [0, 0]) => {
+    const ms = Math.round(Math.hypot(wind[0], wind[1]));
+    // 矢印は打席から見た向き（↑ センター方向・↓ ホーム方向・→ ライト方向・← レフト方向）
+    const arrow = wind[1] > 0 ? '↑' : wind[1] < 0 ? '↓' : wind[0] > 0 ? '→' : wind[0] < 0 ? '←' : '';
+    const sub = ms ? `${wind[1] > 0 ? 'センター方向' : wind[1] < 0 ? 'ホーム方向' : wind[0] > 0 ? 'ライト方向' : 'レフト方向'}へ ${ms}m の風。${wind[1] > 0 ? '打球がよく伸びる' : wind[1] < 0 ? '打球が押し戻される' : '打球が流される'}`
+      : def.rain ? 'ボールが滑って制球が乱れ、エラーも増える。ゴロは転がりにくい'
+      : def.heat ? '投手のスタミナの減りが早い' : '';
+    return { ...def, wind, ms, arrow, sub, lbl: `${def.icon} ${def.name}${ms ? ` ${arrow}${ms}m` : ''}` };
+  };
+  let weather = makeWeather(WEATHERS[0]);
+  let nextWeather = null;   // 持ち球を選ぶ画面で先に決めて見せておく、次の試合の天候
+  function rollWeather() {
+    if (practice) return makeWeather(WEATHERS[0]);
+    let r = Math.random() * WEATHERS.reduce((s, w) => s + w.w, 0), def = WEATHERS[0];
+    for (const w of WEATHERS) { r -= w.w; if (r <= 0) { def = w; break; } }
+    const ms = Math.round(rand(3, 7));
+    const wind = def.id === 'tail' ? [0, ms] : def.id === 'head' ? [0, -ms] : def.id === 'cross' ? [Math.random() < 0.5 ? ms : -ms, 0] : [0, 0];
+    return makeWeather(def, wind);
+  }
+
+  // =========================================================
   //  投球
   // =========================================================
   function inZone(x, y) {
@@ -838,6 +876,7 @@
     else if (Math.random() < 0.6) { tx = rand(-0.2, 0.2); ty = rand(0.52, 1.04); }
     else if (Math.random() < 0.04) { tx = rand(-1.0, -0.82); ty = rand(0.5, 1.4); }   // すっぽ抜けて打者の体へ
     else { do { tx = rand(-0.5, 0.5); ty = rand(0.25, 1.35); } while (inZone(tx, ty)); }
+    if (weather.rain) { tx += gauss() * 0.06; ty += gauss() * 0.06; }   // 雨でボールが滑る
     if (def.knuckle) return knucklePitch(name, kmh, [tx, ty, 0], D.brk);
     if (def.moving) return buildPitch(name, kmh, [tx, ty, 0], movingBrk(def.by, D.brk), MOVING_BEND);
     const brk = [def.bx * A.bx * D.brk * rand(0.8, 1.15), vBreak(def, A) * D.brk * rand(0.8, 1.15), 0];
@@ -911,6 +950,7 @@
     if (pitch.fx >= 2) sfx.heat(pitch.fx);
     pitch.t0 = now;
     pitch.hbpS = hbpS(pitch);
+    if (mode === 'bat' && !practice) pitch.steal = mySteal();   // 盗塁のサインが出ていれば投球と同時にスタート
     ballPos = pitch.rel.slice();
     ballTrail = [];
     game.state = 'pitch'; game.st = 0;
@@ -1020,7 +1060,7 @@
   }
   function makePlayerPitch() {
     const def = PITCHES[selPitch], acc = meter.acc, sta = stamina / 100, A = armStyle();
-    const sd = (0.025 + (1 - acc) * 0.17 + (1 - sta) * 0.06) * (def.ctl || 1);
+    const sd = (0.025 + (1 - acc) * 0.17 + (1 - sta) * 0.06) * (def.ctl || 1) * (weather.rain ? RAIN_CTL : 1);
     const tgt = [cursor.x + gauss() * sd, cursor.y + gauss() * sd, 0];
     const kmh = P_VMAX * def.sp * A.sp * (0.94 + 0.06 * acc) * (0.92 + 0.08 * sta) * rand(0.985, 1.01);
     if (def.knuckle) return knucklePitch(selPitch, kmh, tgt, P_BRK);   // 投げた本人にも行き先が読めない
@@ -1090,7 +1130,7 @@
     if (pitch.steal) pitch.cpu.swing = false;   // 走者が走った球は打者は見送って援護する
     cpuMem.kmh = lerp(cpuMem.kmh, pitch.kmh, 0.5);
     cpuMem.last = pitch.name;
-    stamina = Math.max(0, stamina - (def.cost || (def.sp < 0.9 ? 1.9 : 1.4)));
+    stamina = Math.max(0, stamina - (def.cost || (def.sp < 0.9 ? 1.9 : 1.4)) * (weather.heat ? HEAT_COST : 1));
     updateHUD();
   }
   // =========================================================
@@ -1099,25 +1139,67 @@
   //   一塁→二塁が中心。二塁→三塁は少なめ。2ストライクからは走らない
   //   試みる確率: steal × 走力^4（俊足ほどよく走る）。成功率は走力・球速・球種で決まる
   const STEAL_SPEED = 0.3;
-  function startSteal() {
-    if (!vs || !D.steal || game.strikes >= 2) return null;
-    const on = b => runners.find(r => !r.out && r.b === b);
+  // 盗塁できる走者: 一塁（二塁が空いている）→ なければ二塁（三塁が空いている）。塁に着いている走者だけ
+  function stealRunner() {
+    const on = b => runners.find(r => !r.out && r.target === b);
     const r = on(1) && !on(2) ? on(1) : on(2) && !on(3) ? on(2) : null;
-    if (!r) return null;
-    const rate = D.steal * Math.pow(r.spd || 1, 4) * (r.b === 2 ? 0.35 : 1);
-    if (Math.random() >= rate) return null;
+    return r && r.b === r.target ? r : null;
+  }
+  function beginSteal(r) {
     const from = r.b;
     r.target = from + 1; r.speed = STEAL_SPEED; r.delay = 0;
     return { r, from };
   }
+  function startSteal() {
+    if (!vs || !D.steal || game.strikes >= 2) return null;
+    const r = stealRunner();
+    if (!r) return null;
+    const rate = D.steal * Math.pow(r.spd || 1, 4) * (r.b === 2 ? 0.35 : 1);
+    if (Math.random() >= rate) return null;
+    return beginSteal(r);
+  }
   // 捕球した時点で判定する。アウトなら true
+  //   自分の走者（盗塁のサイン）は相手の捕手の肩（arm）と投手のクイック（hold）でも変わる
   function resolveSteal(sl) {
     const def = PITCHES[pitch.name];
-    const p = clamp(0.6 + ((sl.r.spd || 1) - 1) * 1.6 + (def.sp < 0.9 ? 0.1 : 0) - (pitch.kmh - 140) * 0.004 - (sl.from === 2 ? 0.08 : 0), 0.25, 0.92);
+    const base = 0.6 + ((sl.r.spd || 1) - 1) * 1.6 + (def.sp < 0.9 ? 0.1 : 0) - (pitch.kmh - 140) * 0.004 - (sl.from === 2 ? 0.08 : 0);
+    const p = clamp(base + (sl.mine ? 0.08 - ((D.arm || 1) - 1) * 0.8 + ((D.hold || 1) - 1) * 0.3 : 0), sl.mine ? 0.2 : 0.25, 0.92);
     if (Math.random() < p) return false;
     sl.r.out = true;
     game.outs++;
     return true;
+  }
+  // ---- 盗塁のサイン（自分が打つとき）。次の1球で走者がスタートする ----
+  let stealSign = false;
+  const canSteal = () => mode === 'bat' && !practice && ['between', 'windup'].includes(game.state) && !!stealRunner();
+  function setStealSign(on) {
+    if (on && !canSteal()) return;
+    stealSign = on;
+    const b = $('stealBtn');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+    $('stealState').textContent = on ? 'ON' : 'OFF';
+  }
+  // 相手投手が投げた瞬間にサインどおり走らせる
+  function mySteal() {
+    if (!stealSign) return null;
+    setStealSign(false);
+    const r = stealRunner();
+    if (!r) return null;
+    showMsg('スタート！', `${r.b}塁走者が${r.b + 1}塁へ`, 'neutral', 0.9);
+    return { ...beginSteal(r), mine: true };
+  }
+  // 盗塁の走者が走っている球を打ったとき（エンドラン）: 打球の判定は元の塁から行い、
+  // ヒット・ゴロで先の塁へ進むなら、走っていた分だけ先の位置から走り出す（フライのときは元の塁へ戻る）
+  function stealContact(plan) {
+    const sl = pitch.steal;
+    if (!sl) return plan();
+    const r = sl.r, run = r.b - sl.from;
+    r.b = r.target = sl.from;
+    pitch.steal = null;
+    const pl = plan();
+    if (pl.kind !== 'flyout' && r.target > sl.from) { r.b = Math.min(r.target, sl.from + run); r.delay = 0; }
+    return pl;
   }
   function startAim() {
     startWindup();
@@ -1128,7 +1210,7 @@
   }
   function nextInning() {
     game.inning++; game.outs = 0; game.balls = game.strikes = 0;
-    runners = [];
+    runners = []; setStealSign(false);
     stamina = Math.min(100, stamina + 8);
     const sub = mode === 'bat' && rollLefty() ? handLbl() + 'に交代' : '';
     updateHUD();
@@ -1147,7 +1229,7 @@
     D = diffFor(mode);
     game.outs = game.balls = game.strikes = 0;
     runners = []; pitch = null; play = null; ballPos = null; ballTrail = []; lastCross = null; meter = null;
-    setBunt(false);
+    setBunt(false); setStealSign(false);
     $('pitchInfo').classList.remove('show');
     if (mode === 'pitch' && game.inning > 1) stamina = Math.min(100, stamina + 8);
     startHalf();
@@ -1171,8 +1253,9 @@
     }
     applyModeUI();
     updateHUD();
-    const sub = tb ? 'タイブレーク　無死一・二塁から'
-      : mode !== 'bat' ? '守備' : change && game.inning > 1 ? '投手交代　' + handLbl() : '攻撃　相手は' + handLbl();
+    const sub = (tb ? 'タイブレーク　無死一・二塁から'
+      : mode !== 'bat' ? '守備' : change && game.inning > 1 ? '投手交代　' + handLbl() : '攻撃　相手は' + handLbl())
+      + (game.inning === 1 && isTop() ? `　${weather.lbl}` : '');   // 試合の最初に天候を知らせる
     showMsg(inningLbl(), sub, 'neutral', tb ? 2 : 1.6);
     toBetween(tb ? 2.2 : 1.8);
   }
@@ -1468,7 +1551,7 @@
       la = clamp(la, -40, 75);
       v0 = launch(ev, la, spray);
     }
-    play = planPlay(cp.slice(), v0, la, spray * DEG);
+    play = stealContact(() => planPlay(cp.slice(), v0, la, spray * DEG));
     sfx.bat(q);
     flash = 0.6 + q * 0.4;
     ballPos = cp.slice();
@@ -1515,7 +1598,7 @@
     }
     const L = la * DEG, S = spray * DEG;
     const v0 = [ev * Math.cos(L) * Math.sin(S), ev * Math.sin(L), ev * Math.cos(L) * Math.cos(S)];
-    play = planPlay(cp.slice(), v0, la, S, true);
+    play = stealContact(() => planPlay(cp.slice(), v0, la, S, true));
     sfx.bunt();
     flash = 0.2;
     ballPos = cp.slice();
@@ -1535,14 +1618,15 @@
     for (let i = 0; i <= steps; i++, t += dt) {
       if (i % SUBS === 0) S.push([p[0], p[1], p[2]]);
       if (rest) continue;
-      const sp = Math.hypot(v[0], v[1], v[2]);
       const rolling = !over && p[1] <= BALL_R + 1e-4 && v[1] === 0;
       if (!rolling) {
-        v[0] -= DRAG * sp * v[0] * dt;
+        // 空気抵抗は風との相対速度で受ける（追い風なら伸び、向かい風なら押し戻され、横風なら流される）
+        const ax = v[0] - weather.wind[0], az = v[2] - weather.wind[1], sp = Math.hypot(ax, v[1], az);
+        v[0] -= DRAG * sp * ax * dt;
         v[1] -= (G + DRAG * sp * v[1]) * dt;
-        v[2] -= DRAG * sp * v[2] * dt;
+        v[2] -= DRAG * sp * az * dt;
       } else {
-        const hs = Math.hypot(v[0], v[2]), dec = 4.2 * dt;
+        const hs = Math.hypot(v[0], v[2]), dec = (weather.rain ? 5.2 : 4.2) * dt;   // 雨の芝はゴロが止まりやすい
         if (hs <= dec) { v[0] = v[2] = 0; rest = true; continue; }
         v[0] *= (hs - dec) / hs; v[2] *= (hs - dec) / hs;
       }
@@ -1646,7 +1730,7 @@
     const air = best && (sim.firstT < 0 || best.t < sim.firstT);
     const deep = best && hdist(best.pos) > 42;
     // 守備のエラー（アウトになるはずのフェアの打球で起こる）
-    const error = fair && Math.random() < (D.err || 0);
+    const error = fair && Math.random() < (D.err || 0) + (weather.rain ? RAIN_ERR : 0);
     const errTone = mode === 'bat' ? 'good' : 'bad';
 
     if (air) {
@@ -1997,6 +2081,7 @@
     if (sm) { moveStance(sm[0], sm[1]); return; }
     if (e.code === 'KeyT' && mode === 'bat') { setTimingAid(!timingAid); return; }
     if (e.code === 'KeyB' && mode === 'bat') { setBunt(!bunt); return; }
+    if (e.code === 'KeyG' && mode === 'bat') { setStealSign(!stealSign); return; }
     if (e.code === 'KeyR' && mode === 'bat') { setRot(rotI + (e.shiftKey ? -1 : 1)); return; }
     keys[e.code] = true;
     if (e.code === 'Space') { e.preventDefault(); action(); }
@@ -2739,14 +2824,16 @@
   function render() {
     updateBasis();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const st = game.state;
+    const rainy = weather.rain && st !== 'title' && st !== 'over';
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#2b67bd'); sky.addColorStop(0.55, '#86bff0'); sky.addColorStop(1, '#d6edfc');
+    if (rainy) { sky.addColorStop(0, '#4f5d6e'); sky.addColorStop(0.55, '#8c9aab'); sky.addColorStop(1, '#c2cbd5'); }   // 雨は曇り空
+    else { sky.addColorStop(0, '#2b67bd'); sky.addColorStop(0.55, '#86bff0'); sky.addColorStop(1, '#d6edfc'); }
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
 
     drawGround();
     drawFar();
 
-    const st = game.state;
     const batting = st === 'aim' || st === 'windup' || st === 'pitch' || st === 'hbp' || st === 'between' || st === 'hitstop';
 
     // 投球練習はブルペンのイメージで投手と捕手だけ
@@ -2815,6 +2902,7 @@
 
     if (mode === 'bat' && (st === 'windup' || st === 'pitch')) drawCursor();
     if (mode === 'pitch' && (st === 'aim' || st === 'windup')) drawAim();
+    if (rainy) drawRain();
 
     // 紙吹雪
     for (const p of particles) {
@@ -2828,6 +2916,19 @@
     if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.5})`; ctx.fillRect(0, 0, W, H); }
   }
 
+  // 雨: 画面全体に斜めの雨筋を流す（位置は番号から決まるので毎フレーム同じ並びで動く）
+  function drawRain() {
+    const t = performance.now() / 1000;
+    ctx.strokeStyle = 'rgba(215,228,245,0.38)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 120; i++) {
+      const sx = (i * 0.6180339) % 1, sy = (i * 0.7548777) % 1, sp = 0.9 + ((i * 0.5698403) % 1) * 0.6;
+      const x = ((sx + t * 0.05) % 1) * (W + 40) - 20, y = ((sy + t * sp) % 1) * (H + 40) - 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 18);
+    }
+    ctx.stroke();
+  }
   function confetti(n = 180) {
     const cols = ['#ffd43a', '#ff5a5a', '#5fe07a', '#6fc8ff', '#ffffff', '#ff9a3a'];
     for (let i = 0; i < n; i++) {
@@ -3005,7 +3106,7 @@
     $('pitchInfo').classList.remove('show');
     batterVisible = !practice; swingStart = -1;
     stamina = 100; meter = null; relievers = RELIEVERS;
-    setBunt(false); buntK = 0;
+    setBunt(false); buntK = 0; setStealSign(false);
     Object.assign(prac, { strikes: 0, perfect: 0, best: 0, miss: 0 });
     cpuMem.kmh = 146; cpuMem.last = '';
     lockPitchUI(true);
@@ -3081,8 +3182,12 @@
     arsMode = 'start';
     pk.lefty = prefLefty; pk.arm = prefArm;
     picking = arsenal.slice();
-    const lead = tourOn ? `${TOUR_ROUNDS[tour.round]}の相手は<b>${SCHOOLS[tourOpp()].name}</b>。ストレートに加えて使う球種を<b>5つ</b>選ぼう`
-      : 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう';
+    // 次の試合の天候はここで決めて見せる（戻って開き直しても変わらない）
+    nextWeather = nextWeather || rollWeather();
+    const w = nextWeather;
+    const lead = (tourOn ? `${TOUR_ROUNDS[tour.round]}の相手は<b>${SCHOOLS[tourOpp()].name}</b>。ストレートに加えて使う球種を<b>5つ</b>選ぼう`
+      : 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう')
+      + `<span class="ars-wx">天候 <b>${w.lbl}</b>${w.sub ? `　${w.sub}` : ''}</span>`;
     setArsText('持ち球を選ぶ', lead, 'この球種で試合開始', '戻る');
     $('relHandLbl').textContent = '投げる腕';
     syncReliefSel();
@@ -3156,6 +3261,8 @@
   function startGame() {
     ac();
     resetMyPitcher();
+    weather = !practice && nextWeather || rollWeather();
+    nextWeather = null;
     if (vs) {
       if (tourOn) selSchool = tourOpp();
       mode = vsm.first;
@@ -3175,7 +3282,11 @@
     $('over').classList.add('hidden');
     $('hud').classList.remove('hidden');
     document.body.classList.add('playing');
-    if (vs) startHalf(); else toBetween(1.8);
+    if (vs) startHalf();
+    else {
+      if (!practice) showMsg(weather.lbl, weather.sub, 'neutral', 2);   // 最初に天候を知らせる
+      toBetween(1.8);
+    }
   }
   function gameOver() {
     game.state = 'over';
@@ -3303,6 +3414,7 @@
   $('timingBtn').addEventListener('click', e => { setTimingAid(!timingAid); e.currentTarget.blur(); });
   setTimingAid(timingAid);
   $('buntBtn').addEventListener('click', e => { setBunt(!bunt); e.currentTarget.blur(); });
+  $('stealBtn').addEventListener('click', e => { setStealSign(!stealSign); e.currentTarget.blur(); });
   $('rotBtn').addEventListener('click', e => { setRot(rotI + 1); e.currentTarget.blur(); });
   setRot(rotI);
   $('resumeBtn').addEventListener('click', () => togglePause(false));

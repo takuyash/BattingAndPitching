@@ -119,6 +119,18 @@ body.playing #game { cursor: none; }
   border-radius: 6px;
 }
 #stats b { color: #ffd84a; margin-right: 6px; }
+/* 天候（スコアの下）。title に効果の説明 */
+#weather {
+  width: fit-content;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  background: rgba(10, 20, 35, 0.6);
+  border-radius: 6px;
+}
+#weather:empty { display: none; }
+/* 持ち球を選ぶ画面の天候の行 */
+.ars-wx { display: block; margin-top: 4px; font-size: 13px; opacity: 0.9; }
 
 /* ピッチング: 直前の投球の球速（投手交代・申告敬遠の下） */
 #pSpeed {
@@ -274,6 +286,31 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   touch-action: manipulation;
 }
 #passBtn small { font-weight: 400; opacity: 0.6; }
+/* 盗塁のサイン（パスの下）。走者がいないときは押せない */
+#stealBtn {
+  position: absolute;
+  right: calc(14px + env(safe-area-inset-right));
+  top: calc(248px + env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cfd8e6;
+  background: rgba(10, 20, 35, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#stealBtn:disabled { opacity: 0.4; cursor: default; }
+#stealBtn b { min-width: 28px; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); color: #9aa6b8; text-align: center; }
+#stealBtn.on { border-color: #7fe3ff; box-shadow: 0 0 10px rgba(110, 220, 255, 0.6); }
+#stealBtn.on b { background: #6fe8ff; color: #10203a; }
+#stealBtn small { font-weight: 400; opacity: 0.6; }
 #rotBtn b { min-width: 28px; padding: 1px 6px; border-radius: 4px; background: #ffd43a; color: #10203a; text-align: center; }
 #rotBtn small { font-weight: 400; opacity: 0.6; }
 #buntBtn {
@@ -307,6 +344,7 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
   #buntBtn { top: calc(120px + env(safe-area-inset-top)); }
   #rotBtn { top: calc(154px + env(safe-area-inset-top)); }
   #passBtn { top: calc(188px + env(safe-area-inset-top)); }
+  #stealBtn { top: calc(222px + env(safe-area-inset-top)); }
 }
 
 /* 投球練習: 終了ボタン（打者情報の位置） */
