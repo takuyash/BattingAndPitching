@@ -853,10 +853,10 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
 /* これから自分が戦う試合 */
 .tr-n { fill: none; stroke: #6fe8ff; stroke-width: 3; stroke-dasharray: 7 5; animation: trDash 0.8s linear infinite; }
 @keyframes trDash { to { stroke-dashoffset: -12; } }
-#bracket text { fill: #9aa6b8; font-size: 16px; font-weight: 800; font-family: inherit; }
+#bracket text { fill: #9aa6b8; font-size: 19px; font-weight: 800; font-family: inherit; }
 #bracket text.on { fill: #ffd43a; }
 /* 学校名は組み合わせ表らしく縦書き */
-.tr-names { display: grid; grid-template-columns: repeat(8, 1fr); }
+.tr-names { display: grid; grid-template-columns: repeat(var(--n, 10), 1fr); }
 .tr-names span {
   justify-self: center;
   min-height: 5.8em;
@@ -899,7 +899,7 @@ button.start:disabled { opacity: 0.4; cursor: default; transform: none; box-shad
   .result-runs span { font-size: 60px; }
   .result-stats { gap: 16px; }
   /* 表が縮むので得点の数字は大きめに（単位は表の座標） */
-  #bracket text { font-size: 24px; }
+  #bracket text { font-size: 28px; }
   #arsList { grid-template-columns: repeat(2, 1fr); gap: 6px; }
   button.ars { padding: 7px 8px; }
   .ars-head { gap: 4px; }

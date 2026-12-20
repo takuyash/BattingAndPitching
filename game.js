@@ -2836,10 +2836,12 @@
   }
 
   // =========================================================
-  //  トーナメント（プロを除く9校から抽選で選んだ7校＋自分の8チーム。抽選で組み合わせを決め、3連勝で優勝）
+  //  トーナメント（プロを除く9校＋自分の10チーム）
+  //  強い6校がシードで2回戦から登場し、残りの3校と自分が1回戦を戦う。自分は4連勝で優勝
   // =========================================================
   const TOUR_TEAMS = Object.keys(SCHOOLS).filter(k => k !== 'pro');
-  const TOUR_ROUNDS = ['1回戦', '準決勝', '決勝'];
+  const TOUR_ROUNDS = ['1回戦', '2回戦', '準決勝', '決勝'];
+  const TOUR_SEEDS = 6;
   // CPU 同士の試合の強さ（atk: 打力, def: 投手力と守備力。中堅校が 1）
   const TOUR_POWER = {
     weak:   { atk: 0.55, def: 0.6 },
@@ -2852,20 +2854,34 @@
     strong: { atk: 1.25, def: 1.3 },
     king:   { atk: 1.6,  def: 1.7 },
   };
-  // slots: 組み合わせ（左から2チームずつ対戦。'me' が自分）
+  // pre: 1回戦の4チーム（左から2チームずつ対戦。'me' が自分）
+  // slots: 2回戦の8枠（左から2つずつ対戦）。学校名ならシード校、数字 i なら1回戦の i 番目の試合の勝者
   // res[r][i]: r 回戦目（0: 1回戦）の左から i 番目の試合の結果 { s: [左の得点, 右の得点], w: 勝ったチーム }
   // round: 自分が次に戦う回戦, out: 敗退した, champ: 優勝したチーム
-  const tour = { slots: [], res: [], round: 0, out: false, champ: null };
+  const tour = { pre: [], slots: [], res: [], round: 0, out: false, champ: null };
   const teamName = k => (k === 'me' ? '自分' : SCHOOLS[k].name);
   // r 回戦目の i 番目の試合で当たる2チーム（前の回戦の試合が終わっていなければ undefined）
-  const tourTeams = (r, i) => (r ? [tour.res[r - 1][2 * i], tour.res[r - 1][2 * i + 1]].map(m => m && m.w) : [tour.slots[2 * i], tour.slots[2 * i + 1]]);
-  const myMatch = r => tour.slots.indexOf('me') >> (r + 1);
+  const tourTeams = (r, i) => {
+    if (r === 0) return [tour.pre[2 * i], tour.pre[2 * i + 1]];
+    if (r === 1) return [tour.slots[2 * i], tour.slots[2 * i + 1]].map(s => (typeof s === 'number' ? tour.res[0][s] && tour.res[0][s].w : s));
+    return [tour.res[r - 1][2 * i], tour.res[r - 1][2 * i + 1]].map(m => m && m.w);
+  };
+  const tourN = r => (r ? tour.slots.length >> r : tour.pre.length >> 1);   // r 回戦目の試合数
+  // 自分は必ず1回戦から出る。2回戦からは、自分の1回戦の勝者が入る枠の位置で決まる
+  const myMatch = r => (r ? tour.slots.indexOf(tour.pre.indexOf('me') >> 1) >> r : tour.pre.indexOf('me') >> 1);
   const tourOpp = () => tourTeams(tour.round, myMatch(tour.round)).find(k => k !== 'me');
   const tourDone = () => tour.out || tour.champ === 'me';
   function newTour() {
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const s = shuffle(['me', ...shuffle([...TOUR_TEAMS]).slice(0, 2 ** TOUR_ROUNDS.length - 1)]);   // 出場校は毎回変わる
-    Object.assign(tour, { slots: s, res: TOUR_ROUNDS.map(() => []), round: 0, out: false, champ: null });
+    // 強さ（打力×投手力）の順に並べ、上位がシード
+    const P = TOUR_POWER, rank = [...TOUR_TEAMS].sort((a, b) => P[b].atk * P[b].def - P[a].atk * P[a].def);
+    const seeds = rank.slice(0, TOUR_SEEDS);
+    const pre = shuffle(['me', ...rank.slice(TOUR_SEEDS)]);
+    // 第1・第2シードは両端に置いて決勝まで当たらないようにし、それぞれ1回戦の勝者と戦う。残りのシードは抽選で真ん中へ
+    const mid = shuffle(seeds.slice(2));
+    let slots = [seeds[0], 0, ...mid, 1, seeds[1]];
+    if (Math.random() < 0.5) slots = slots.reverse();
+    Object.assign(tour, { pre, slots, res: TOUR_ROUNDS.map(() => []), round: 0, out: false, champ: null });
   }
   // CPU 同士の試合（b が後攻）。1イニングの得点は平均 l の幾何分布（無得点の回が多く、ときどき大量点）
   function simGame(a, b) {
@@ -2891,8 +2907,7 @@
     return { s: [sa, sb], w: sa > sb ? a : b };
   }
   function simRound(r) {
-    const n = tour.slots.length >> (r + 1);
-    for (let i = 0; i < n; i++) if (!tour.res[r][i]) tour.res[r][i] = simGame(...tourTeams(r, i));
+    for (let i = 0; i < tourN(r); i++) if (!tour.res[r][i]) tour.res[r][i] = simGame(...tourTeams(r, i));
   }
   // 自分の試合の結果を書き込み、同じ回戦の他の試合も決める。負けたら決勝まで進めて優勝校を決める
   function tourRecord(me, cpu) {
@@ -2916,36 +2931,41 @@
     return note;
   }
   // 組み合わせ表: 下に縦書きの学校名、上へ線を伸ばし、勝ち上がりを金色でつなぐ。得点は線の内側に書く
+  // シード校の線は学校名から2回戦の高さまでまっすぐ伸ばす
   function bracketHTML() {
-    const CW = 60, Y = [160, 122, 84, 46];   // CW: 1チームの幅, Y[0]: 学校名の上端, Y[r + 1]: r 回戦目の横線の高さ
+    const CW = 60, Y = [198, 160, 122, 84, 46];   // CW: 1チームの幅, Y[0]: 学校名の上端, Y[r + 1]: r 回戦目の横線の高さ
     const d = { b: '', n: '', w: '' };      // b: まだ・負け, n: これから自分が戦う試合, w: 勝ち上がり
-    const lost = new Set();
-    let txt = '', xs = tour.slots.map((_, i) => CW * (i + 0.5));
-    TOUR_ROUNDS.forEach((_, r) => {
+    const lost = new Set(), cols = [];      // cols: 左から並ぶ学校
+    let txt = '';
+    const leaf = k => ({ x: CW * (cols.push(k) - 0.5), y: Y[0] });
+    // r 回戦目の i 番目の試合（左右の線の下端が a, b）を描き、勝者の線が上へ伸びる点を返す
+    const match = (r, i, a, b) => {
+      const y = Y[r + 1], xm = (a.x + b.x) / 2;
+      const [ta, tb] = tourTeams(r, i), m = tour.res[r][i];
+      const pa = `M${a.x} ${a.y}V${y}H${xm}`, pb = `M${b.x} ${b.y}V${y}H${xm}`;
+      if (m) {
+        d[m.w === ta ? 'w' : 'b'] += pa;
+        d[m.w === tb ? 'w' : 'b'] += pb;
+        lost.add(m.w === ta ? tb : ta);
+        txt += `<text x="${a.x + 6}" y="${y + 21}"${m.w === ta ? ' class="on"' : ''}>${m.s[0]}</text>`
+          + `<text x="${b.x - 6}" y="${y + 21}" text-anchor="end"${m.w === tb ? ' class="on"' : ''}>${m.s[1]}</text>`;
+      } else d[!tourDone() && r === tour.round && (ta === 'me' || tb === 'me') ? 'n' : 'b'] += pa + pb;
+      return { x: xm, y };
+    };
+    let nodes = tour.slots.map(s => (typeof s === 'number' ? match(0, s, leaf(tour.pre[2 * s]), leaf(tour.pre[2 * s + 1])) : leaf(s)));
+    for (let r = 1; r < TOUR_ROUNDS.length; r++) {
       const nx = [];
-      for (let i = 0; i < xs.length / 2; i++) {
-        const xa = xs[2 * i], xb = xs[2 * i + 1], xm = (xa + xb) / 2, y = Y[r + 1];
-        const [ta, tb] = tourTeams(r, i), m = tour.res[r][i];
-        const pa = `M${xa} ${Y[r]}V${y}H${xm}`, pb = `M${xb} ${Y[r]}V${y}H${xm}`;
-        if (m) {
-          d[m.w === ta ? 'w' : 'b'] += pa;
-          d[m.w === tb ? 'w' : 'b'] += pb;
-          lost.add(m.w === ta ? tb : ta);
-          txt += `<text x="${xa + 6}" y="${y + 21}"${m.w === ta ? ' class="on"' : ''}>${m.s[0]}</text>`
-            + `<text x="${xb - 6}" y="${y + 21}" text-anchor="end"${m.w === tb ? ' class="on"' : ''}>${m.s[1]}</text>`;
-        } else d[!tourDone() && r === tour.round && (ta === 'me' || tb === 'me') ? 'n' : 'b'] += pa + pb;
-        nx.push(xm);
-      }
-      xs = nx;
-    });
+      for (let i = 0; i < nodes.length / 2; i++) nx.push(match(r, i, nodes[2 * i], nodes[2 * i + 1]));
+      nodes = nx;
+    }
     const c = tour.champ;
-    d[c ? 'w' : 'b'] += `M${xs[0]} ${Y[TOUR_ROUNDS.length]}V0`;   // 決勝から優勝枠へ
+    d[c ? 'w' : 'b'] += `M${nodes[0].x} ${nodes[0].y}V0`;   // 決勝から優勝枠へ
     const champ = `<div class="tr-champ${c ? ' on' : ''}${c === 'me' ? ' me' : ''}">優勝<b>${c ? teamName(c) : '？'}</b></div>`;
-    const svg = `<svg viewBox="0 0 ${CW * tour.slots.length} ${Y[0]}" aria-hidden="true">`
+    const svg = `<svg viewBox="0 0 ${CW * cols.length} ${Y[0]}" aria-hidden="true">`
       + ['b', 'n', 'w'].map(k => (d[k] ? `<path class="tr-${k}" d="${d[k]}"/>` : '')).join('') + txt + '</svg>';
-    const names = tour.slots.map((k, i) =>
+    const names = cols.map((k, i) =>
       `<span class="${k === 'me' ? 'me' : ''}${lost.has(k) ? ' lost' : ''}${c === k ? ' champ' : ''}" style="--i:${i}">${teamName(k)}</span>`).join('');
-    return `${champ}${svg}<div class="tr-names">${names}</div>`;
+    return `${champ}${svg}<div class="tr-names" style="--n:${cols.length}">${names}</div>`;
   }
   // トーナメント表の画面。fresh: 抽選したばかり（学校名を順に出す）
   function showTour(fresh = false) {
