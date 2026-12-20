@@ -3084,6 +3084,8 @@
     const lead = tourOn ? `${TOUR_ROUNDS[tour.round]}の相手は<b>${SCHOOLS[tourOpp()].name}</b>。ストレートに加えて使う球種を<b>5つ</b>選ぼう`
       : 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう';
     setArsText('持ち球を選ぶ', lead, 'この球種で試合開始', '戻る');
+    $('relHandLbl').textContent = '投げる腕';
+    syncReliefSel();
     $('arsenal').classList.remove('relief');
     renderArsenal();
     $('title').classList.add('hidden');
@@ -3097,6 +3099,7 @@
     arsMode = '';
     arsenal = picking.slice();
     try { localStorage.setItem(ARSENAL_KEY, JSON.stringify(arsenal)); } catch (e) { /* 保存できなくても続行 */ }
+    setPrefPitcher(pk.lefty, pk.arm);   // 選んだ腕・フォームが先発になり、次回も最初から選ばれる
     startGame();
   });
   $('arsBack').addEventListener('click', () => {
@@ -3115,6 +3118,7 @@
     pk.lefty = myLefty; pk.arm = myArm;
     picking = curArsenal.slice();
     setArsText('投手交代', `ブルペンから新しい投手を送る（残り <b>${relievers}人</b>）。スタミナは満タンから`, 'この投手に交代', 'やめる');
+    $('relHandLbl').textContent = '新しい投手の腕';
     syncReliefSel();
     $('arsenal').classList.add('relief');
     renderArsenal();
@@ -3229,19 +3233,20 @@
   }));
   updateStanceLabel();
   radio('diffSel', b => { selDiff = b.dataset.diff; });
-  document.querySelectorAll('#handSel button').forEach(b => b.classList.toggle('sel', (b.dataset.hand === 'L') === myLefty));
-  radio('handSel', b => {
-    myLefty = prefLefty = b.dataset.hand === 'L';
-    try { localStorage.setItem(HAND_KEY, myLefty ? 'L' : 'R'); } catch (e) { /* 保存できなくても続行 */ }
-  });
-  document.querySelectorAll('#armSel button').forEach(b => b.classList.toggle('sel', b.dataset.arm === myArm));
-  $('armDesc').textContent = ARM_DESC[myArm];
-  radio('armSel', b => {
-    myArm = prefArm = b.dataset.arm;
-    $('armDesc').textContent = ARM_DESC[myArm];
-    try { localStorage.setItem(ARM_KEY, myArm); } catch (e) { /* 保存できなくても続行 */ }
-  });
-  // 投手交代の画面: 新しい投手の腕・フォーム（選ぶと球種の矢印・球速も変わる）
+  // 先発投手の腕・フォームを決めて保存し、タイトル（投球練習）の選択にも反映する
+  //   投球練習はタイトルで、試合・トーナメントは持ち球を選ぶ画面で選ぶ
+  function setPrefPitcher(lefty, arm) {
+    myLefty = prefLefty = lefty;
+    myArm = prefArm = arm;
+    document.querySelectorAll('#handSel button').forEach(b => b.classList.toggle('sel', (b.dataset.hand === 'L') === lefty));
+    document.querySelectorAll('#armSel button').forEach(b => b.classList.toggle('sel', b.dataset.arm === arm));
+    $('armDesc').textContent = ARM_DESC[arm];
+    try { localStorage.setItem(HAND_KEY, lefty ? 'L' : 'R'); localStorage.setItem(ARM_KEY, arm); } catch (e) { /* 保存できなくても続行 */ }
+  }
+  setPrefPitcher(myLefty, myArm);
+  radio('handSel', b => setPrefPitcher(b.dataset.hand === 'L', prefArm));
+  radio('armSel', b => setPrefPitcher(prefLefty, b.dataset.arm));
+  // 持ち球・投手交代の画面の腕・フォーム（選ぶと球種の矢印・球速も変わる）
   radio('relHand', b => { pk.lefty = b.dataset.hand === 'L'; syncReliefSel(); renderArsenal(); });
   radio('relArm', b => { pk.arm = b.dataset.arm; syncReliefSel(); renderArsenal(); });
   $('reliefBtn').addEventListener('click', e => { e.currentTarget.blur(); openRelief(); });
