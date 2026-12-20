@@ -838,14 +838,17 @@
     { id: 'heat',  w: 1,   icon: '🔥', name: '猛暑', heat: true },
   ];
   const RAIN_CTL = 1.35, RAIN_ERR = 0.03, HEAT_COST = 1.3;
-  const makeWeather = (def, wind = [0, 0]) => {
+  //   night: ナイター（見た目だけ。夜空に照明が灯る）。天候とは別に抽選し、どの天候とも組み合わさる
+  const NIGHT_RATE = 0.3;
+  const makeWeather = (def, wind = [0, 0], night = false) => {
     const ms = Math.round(Math.hypot(wind[0], wind[1]));
     // 矢印は打席から見た向き（↑ センター方向・↓ ホーム方向・→ ライト方向・← レフト方向）
     const arrow = wind[1] > 0 ? '↑' : wind[1] < 0 ? '↓' : wind[0] > 0 ? '→' : wind[0] < 0 ? '←' : '';
     const sub = ms ? `${wind[1] > 0 ? 'センター方向' : wind[1] < 0 ? 'ホーム方向' : wind[0] > 0 ? 'ライト方向' : 'レフト方向'}へ ${ms}m の風。${wind[1] > 0 ? '打球がよく伸びる' : wind[1] < 0 ? '打球が押し戻される' : '打球が流される'}`
       : def.rain ? 'ボールが滑って制球が乱れ、エラーも増える。ゴロは転がりにくい'
       : def.heat ? '投手のスタミナの減りが早い' : '';
-    return { ...def, wind, ms, arrow, sub, lbl: `${def.icon} ${def.name}${ms ? ` ${arrow}${ms}m` : ''}` };
+    return { ...def, wind, ms, arrow, sub, night, lbl: night && def.id === 'sunny' ? '🌙 ナイター'   // 晴れの夜は太陽を出さない
+      : `${night ? '🌙 ナイター　' : ''}${def.icon} ${def.name}${ms ? ` ${arrow}${ms}m` : ''}` };
   };
   let weather = makeWeather(WEATHERS[0]);
   let nextWeather = null;   // 持ち球を選ぶ画面で先に決めて見せておく、次の試合の天候
@@ -855,7 +858,7 @@
     for (const w of WEATHERS) { r -= w.w; if (r <= 0) { def = w; break; } }
     const ms = Math.round(rand(3, 7));
     const wind = def.id === 'tail' ? [0, ms] : def.id === 'head' ? [0, -ms] : def.id === 'cross' ? [Math.random() < 0.5 ? ms : -ms, 0] : [0, 0];
-    return makeWeather(def, wind);
+    return makeWeather(def, wind, Math.random() < NIGHT_RATE);
   }
 
   // =========================================================
@@ -2825,14 +2828,18 @@
     updateBasis();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const st = game.state;
-    const rainy = weather.rain && st !== 'title' && st !== 'over';
+    const inGame = st !== 'title' && st !== 'over';
+    const rainy = weather.rain && inGame, night = weather.night && inGame;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    if (rainy) { sky.addColorStop(0, '#4f5d6e'); sky.addColorStop(0.55, '#8c9aab'); sky.addColorStop(1, '#c2cbd5'); }   // 雨は曇り空
-    else { sky.addColorStop(0, '#2b67bd'); sky.addColorStop(0.55, '#86bff0'); sky.addColorStop(1, '#d6edfc'); }
+    const SKY = night ? (rainy ? ['#0a0f17', '#1b2330', '#343e4c'] : ['#040a1a', '#10203f', '#2c3f66'])   // ナイター（地平線は照明で少し明るい）
+      : rainy ? ['#4f5d6e', '#8c9aab', '#c2cbd5'] : ['#2b67bd', '#86bff0', '#d6edfc'];   // 雨は曇り空
+    sky.addColorStop(0, SKY[0]); sky.addColorStop(0.55, SKY[1]); sky.addColorStop(1, SKY[2]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    if (night && !rainy) drawStars();
 
     drawGround();
     drawFar();
+    if (night) drawNight();
 
     const batting = st === 'aim' || st === 'windup' || st === 'pitch' || st === 'hbp' || st === 'between' || st === 'hitstop';
 
@@ -2916,6 +2923,42 @@
     if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash * 0.5})`; ctx.fillRect(0, 0, W, H); }
   }
 
+  // ---- ナイター ----
+  // 照明塔: スタンドの一番後ろに立てる（角度は真上から見た向き。0 がセンター）
+  const LIGHT_TOWERS = [-75, -42, -14, 14, 42, 75].map(a => {
+    const th = a * DEG, r = wallR(th) + STAND_DEPTH + 2, y0 = wallH(th) + STAND_DEPTH * STAND_SLOPE + 4;
+    return { base: polar(th, r, y0), top: polar(th, r, y0 + 20) };
+  });
+  // 夜空の星（画面の上の方に固定で散らす）
+  function drawStars() {
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    for (let i = 0; i < 70; i++) {
+      const x = ((i * 0.6180339) % 1) * W, y = ((i * 0.7548777) % 1) * H * 0.45, s = 1 + (i % 3) * 0.5;
+      ctx.fillRect(x, y, s, s);
+    }
+  }
+  // 外野とスタンドを夜の暗さに沈め、照明塔を描いて光らせる（このあと描く選手・ボールは照明に照らされて明るいまま）
+  function drawNight() {
+    ctx.fillStyle = 'rgba(8,16,40,0.32)';
+    ctx.fillRect(0, 0, W, H);
+    for (const L of LIGHT_TOWERS) limb(L.base, L.top, 0.5, '#2a2f3a');
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const L of LIGHT_TOWERS) {
+      const c = toCam(L.top);
+      if (c[2] < NEAR) continue;
+      const s = proj(c), r = Math.max(2, cam.f * 3 / c[2]);   // 照明の板は幅 6m ほど
+      const g = ctx.createRadialGradient(s[0], s[1], 0, s[0], s[1], r * 7);
+      g.addColorStop(0, 'rgba(255,248,220,0.55)');
+      g.addColorStop(0.25, 'rgba(255,240,200,0.18)');
+      g.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(s[0] - r * 7, s[1] - r * 7, r * 14, r * 14);
+      ctx.fillStyle = '#fffbe8';
+      ctx.fillRect(s[0] - r, s[1] - r * 0.55, r * 2, r * 1.1);
+    }
+    ctx.restore();
+  }
   // 雨: 画面全体に斜めの雨筋を流す（位置は番号から決まるので毎フレーム同じ並びで動く）
   function drawRain() {
     const t = performance.now() / 1000;
