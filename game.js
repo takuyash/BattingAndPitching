@@ -69,16 +69,46 @@
     if (s && Number.isFinite(s.x) && Number.isFinite(s.z)) { stance.x = Math.max(-STANCE_X, Math.min(STANCE_X, s.x)); stance.z = Math.max(-STANCE_Z, Math.min(STANCE_Z, s.z)); }
   } catch (e) { /* 保存領域が使えなくても標準位置で遊べる */ }
   const G = 9.8, DRAG = 0.0042;
-  const STAND_SLOPE = 0.6, STAND_DEPTH = 42;
   const POS_NAME = { P: 'ピッチャー', C: 'キャッチャー', '1B': 'ファースト', '2B': 'セカンド', SS: 'ショート', '3B': 'サード', LF: 'レフト', CF: 'センター', RF: 'ライト' };
 
+  // =========================================================
+  //  球場（試合ごとに天候と一緒にランダムで決まる。投球練習はいつも中央スタジアム）
+  // =========================================================
+  //   side / center: 両翼・中堅までの距離 (m), h: 外野フェンスの高さ, foulH: ファウルゾーンのフェンスの高さ
+  //   left: レフト側だけ違う（side: 両翼の距離, h: レフトからセンター寄りまでの壁の高さ）
+  //   slope / depth: スタンドの傾きと奥行き（打球が落ちる高さにも使う）
+  //   bank: スタンドの代わりに芝の土手と木, roof: ドーム（天候の影響なし）, turf: 人工芝（ゴロがよく転がり、よく弾む）
+  //   windK: 風の強さの倍率, noNight: ナイターなし, w: 出やすさ
+  //   色: grass / stripe（芝の模様）/ track（フェンス際）/ dirt（内野の土）/ fence / fenceTop
+  const FIELD_BASE = { side: 98, center: 122, h: 4, foulH: 2.4, slope: 0.6, depth: 42, windK: 1,
+    grass: '#3c8a3a', stripe: '#47993f', track: '#b5865a', dirt: '#c4935f', infield: '#46963e', fence: '#1d5a3a', foulFence: '#2a6447', fenceTop: '#f2c230' };
+  const FIELDS = [
+    { id: 'std', w: 3, icon: '🏟', name: '中央スタジアム', desc: '両翼98m・中堅122m の標準的な球場' },
+    { id: 'big', w: 1.5, icon: '🌲', name: 'グリーンパーク', side: 104, center: 128, h: 5, depth: 48, fence: '#1f3f66', foulFence: '#2a4b72',
+      desc: '両翼104m・中堅128m の広い球場。フェンスも高く、ホームランが出にくい' },
+    { id: 'small', w: 1.5, icon: '🏘', name: '下町球場', side: 88, center: 110, h: 3, slope: 0.8, depth: 24, fence: '#6b3a2a', foulFence: '#7a4632', fenceTop: '#f4f0e0',
+      grass: '#438a3c', stripe: '#438a3c',
+      desc: '両翼88m・中堅110m の狭い球場。ホームランが出やすい' },
+    { id: 'wall', w: 1.2, icon: '🧱', name: 'レンガ球場', left: { side: 88, h: 11 }, fence: '#7d3526', foulFence: '#7d3526', fenceTop: '#f4f0e0',
+      desc: 'レフトは88mと近いが、高さ11mのレンガの大壁がそびえる。ライトは標準' },
+    { id: 'dome', w: 1.5, icon: '⛫', name: 'シティドーム', side: 100, center: 122, h: 4.2, roof: true, turf: true, noNight: true,
+      grass: '#2f9a4a', stripe: '#36a552', track: '#2a7a3c', dirt: '#2f9a4a', infield: '#2f9a4a', fence: '#22324f', foulFence: '#2a3a58', fenceTop: '#f2c230',
+      desc: '屋根つきの人工芝。天候の影響を受けず、ゴロがよく転がりよく弾む' },
+    { id: 'river', w: 1.2, icon: '🌊', name: '河川敷グラウンド', side: 92, center: 115, h: 1.6, foulH: 1.2, slope: 0.28, depth: 30, bank: true, windK: 1.6, noNight: true,
+      grass: '#4f9440', stripe: '#4f9440', track: '#a88458', dirt: '#b8875a', infield: '#4f9440', fence: '#3e6b4a', foulFence: '#3e6b4a', fenceTop: null,
+      desc: 'スタンドのない土手のグラウンド。フェンスは低いが、川風が強い' },
+  ].map(f => ({ ...FIELD_BASE, ...f }));
+  let field = FIELDS[0];
+  const LEFT_WALL = -12 * DEG;   // left.h の壁はここからレフトポールまで
   function wallR(th) {
-    const a = Math.abs(th);
-    if (a <= FAIR) return 98 + 24 * Math.cos(2 * th);
-    if (a <= PI / 2) return lerp(98, 26, smooth((a - FAIR) / (PI / 4)));
+    const a = Math.abs(th), F = field, side = th < 0 && F.left ? F.left.side : F.side;
+    if (a <= FAIR) return side + (F.center - side) * Math.cos(2 * th);
+    if (a <= PI / 2) return lerp(side, 26, smooth((a - FAIR) / (PI / 4)));
     return lerp(26, 18, (a - PI / 2) / (PI / 2));
   }
-  const wallH = th => (Math.abs(th) <= FAIR ? 4 : 2.4);
+  const wallH = th => (Math.abs(th) > FAIR ? field.foulH : field.left && th <= LEFT_WALL ? field.left.h : field.h);
+  // スタンドの一番手前の高さ（レフトの大壁の後ろもふつうの高さから始まり、壁の向こうに隠れる）
+  const standH = th => (Math.abs(th) > FAIR ? field.foulH : field.h);
   const polar = (th, r, y) => [r * Math.sin(th), y, r * Math.cos(th)];
 
   // =========================================================
@@ -408,7 +438,8 @@
   // =========================================================
   //  ジオメトリ構築
   // =========================================================
-  const GEO = { far: [] };
+  const GEO = { far: [], lights: [] };
+  const farSorted = [];   // GEO.far を奥から並べ替えたもの（描画のたびに並べ直す）
   function circle(cx, cz, r, n = 36) {
     const pts = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * PI * 2; pts.push([cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r]); }
@@ -432,6 +463,9 @@
   }
 
   function buildField() {
+    const F = field;
+    GEO.far = [];
+    farSorted.length = 0;
     const STEP = 2 * DEG;
     const N = Math.round(2 * PI / STEP);
 
@@ -464,6 +498,8 @@
     GEO.dirt = dirt;
     GEO.infieldGrass = [[0, 0, 1.8], [17.6, 0, 19.4], [0, 0, 37.0], [-17.6, 0, 19.4]];
     GEO.homeDirt = circle(0, 0, 4.0, 40);
+    // 人工芝は塁のまわりだけ土
+    GEO.baseDirt = F.turf ? [1, 2, 3].map(i => circle(BASES[i][0], BASES[i][2], 2.2, 24)) : [];
     GEO.mound = circle(0, 18.44, 2.74, 32);
     GEO.rubber = [[-0.3, 0, 18.3], [0.3, 0, 18.3], [0.3, 0, 18.46], [-0.3, 0, 18.46]];
     GEO.plate = [[-0.215, 0, 0.215], [0.215, 0, 0.215], [0.215, 0, 0], [0, 0, -0.215], [-0.215, 0, 0]];
@@ -482,30 +518,62 @@
     const crowd = ['#b85450', '#d8d4cc', '#46619c', '#c9a24a', '#6f5687', '#3d7d6c', '#9099a8', '#c87444', '#5a6273', '#d9b99a', '#a03838', '#2f4a7a'];
     let seed = 12345;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const S = STAND_SLOPE;
+    const S = F.slope, DEP = F.depth, ROWS = 6, RW = DEP / ROWS;
+    const topY = th => standH(th) + DEP * S;   // スタンド（土手）の一番上の高さ
     for (let i = 0; i < N; i++) {
       const t1 = -PI + i * STEP, t2 = t1 + STEP, tm = t1 + STEP / 2;
-      const R1 = wallR(t1), R2 = wallR(t2), h = wallH(tm), fair = Math.abs(tm) <= FAIR;
-      GEO.far.push({ pts: [polar(t1, R1, 0), polar(t2, R2, 0), polar(t2, R2, h), polar(t1, R1, h)], color: fair ? '#1d5a3a' : '#2a6447', top: fair ? '#f2c230' : null });
-      const aisle = i % 12 === 0;
-      for (let k = 0; k < 6; k++) {
-        const ra = k * 7, rb = ra + 7;
-        const base = aisle ? '#8d8f96' : crowd[Math.floor(rnd() * crowd.length)];
-        const col = shade(base, 0.85 + 0.2 * rnd() - k * 0.03, 0.4);
+      const R1 = wallR(t1), R2 = wallR(t2), h = standH(tm), wh = wallH(tm), fair = Math.abs(tm) <= FAIR;
+      const brick = F.left && fair && tm <= LEFT_WALL;
+      GEO.far.push({ pts: [polar(t1, R1, 0), polar(t2, R2, 0), polar(t2, R2, wh), polar(t1, R1, wh)],
+        color: brick ? (i % 2 ? '#7d3526' : '#74301f') : fair ? F.fence : F.foulFence, top: fair ? F.fenceTop : null });
+      const aisle = !F.bank && i % 12 === 0;
+      for (let k = 0; k < ROWS; k++) {
+        const ra = k * RW, rb = ra + RW;
+        const col = F.bank ? shade(k % 2 ? '#5d9a48' : '#57923f', 0.9 + 0.1 * rnd() - k * 0.02)   // 芝の土手
+          : shade(aisle ? '#8d8f96' : crowd[Math.floor(rnd() * crowd.length)], 0.85 + 0.2 * rnd() - k * 0.03, 0.4);
         GEO.far.push({ pts: [polar(t1, R1 + ra, h + ra * S), polar(t2, R2 + ra, h + ra * S), polar(t2, R2 + rb, h + rb * S), polar(t1, R1 + rb, h + rb * S)], color: col, seam: true });
       }
-      const rb = STAND_DEPTH, yb = h + rb * S;
-      GEO.far.push({ pts: [polar(t1, R1 + rb, yb), polar(t2, R2 + rb, yb), polar(t2, R2 + rb, yb + 5), polar(t1, R1 + rb, yb + 5)], color: '#39404d', seam: true });
+      if (F.bank) continue;
+      const yb = h + DEP * S;
+      GEO.far.push({ pts: [polar(t1, R1 + DEP, yb), polar(t2, R2 + DEP, yb), polar(t2, R2 + DEP, yb + 5), polar(t1, R1 + DEP, yb + 5)], color: '#39404d', seam: true });
     }
-    // バックスクリーン
-    const rS = wallR(0) + STAND_DEPTH + 1.5;
-    GEO.far.push({ pts: [polar(-11 * DEG, rS, 28), polar(11 * DEG, rS, 28), polar(11 * DEG, rS, 50), polar(-11 * DEG, rS, 50)], color: '#1e232b' });
-    GEO.far.push({ pts: [polar(-9.5 * DEG, rS - 0.6, 31), polar(9.5 * DEG, rS - 0.6, 31), polar(9.5 * DEG, rS - 0.6, 47), polar(-9.5 * DEG, rS - 0.6, 47)], color: '#123826' });
+    if (F.bank) {
+      // 土手の上の並木（幹と、ホームに向いた丸い葉）
+      for (let a = -132; a <= 132; a += 8) {
+        const th = (a + (rnd() - 0.5) * 4) * DEG, r = wallR(th) + DEP + 3, y = topY(th), s = 2.6 + rnd() * 1.6;
+        const tan = [Math.cos(th), 0, -Math.sin(th)], c = polar(th, r, y + 3 + s);
+        GEO.far.push({ pole: true, a: polar(th, r, y), b: polar(th, r, y + 3 + s * 0.5), color: '#5b4330' });
+        GEO.far.push({ pts: Array.from({ length: 8 }, (_, k) => { const q = k / 8 * PI * 2; return add(c, add(mul(tan, Math.cos(q) * s), [0, Math.sin(q) * s * 0.9, 0])); }),
+          color: shade(rnd() < 0.5 ? '#2f6b34' : '#3a7a3c', 0.9 + 0.15 * rnd()) });
+      }
+    } else {
+      // バックスクリーン
+      const rS = wallR(0) + DEP + 1.5, y0 = topY(0) - 1;
+      GEO.far.push({ pts: [polar(-11 * DEG, rS, y0 - 2), polar(11 * DEG, rS, y0 - 2), polar(11 * DEG, rS, y0 + 20), polar(-11 * DEG, rS, y0 + 20)], color: '#1e232b' });
+      GEO.far.push({ pts: [polar(-9.5 * DEG, rS - 0.6, y0 + 1), polar(9.5 * DEG, rS - 0.6, y0 + 1), polar(9.5 * DEG, rS - 0.6, y0 + 17), polar(-9.5 * DEG, rS - 0.6, y0 + 17)], color: '#123826' });
+    }
+    if (F.roof) {
+      // ドームの屋根: スタンドの上の縁から中心の頂上へ、明暗の帯を交互に並べる
+      const RINGS = 5, APEX = 70, AS = 10 * DEG;
+      for (let th = -PI; th < PI - 1e-6; th += AS) {
+        const th2 = th + AS;
+        for (let k = 0; k < RINGS; k++) {
+          const ring = (j, t) => { const u = j / RINGS, R0 = wallR(t) + DEP, y0 = topY(t) + 5; return polar(t, R0 * (1 - u), lerp(y0, APEX, Math.sin(u * PI / 2))); };
+          const lit = (Math.round(th / AS) + k) % 2;
+          GEO.far.push({ pts: [ring(k, th), ring(k, th2), ring(k + 1, th2), ring(k + 1, th)], color: shade(lit ? '#d4d8de' : '#c3c8cf', 0.78 + k * 0.05), seam: true });
+        }
+      }
+    }
     // ポール
     for (const s of [-1, 1]) {
-      const r = wallR(FAIR) + 0.3;
-      GEO.far.push({ pole: true, a: polar(s * FAIR, r, 0), b: polar(s * FAIR, r, 22), color: '#f5d000' });
+      const th = s * FAIR, r = wallR(th) + 0.3;
+      GEO.far.push({ pole: true, a: polar(th, r, 0), b: polar(th, r, Math.max(wallH(th * 0.99) + 6, F.bank ? 10 : 22)), color: '#f5d000' });
     }
+    // ナイターの照明塔: スタンドの一番後ろに立てる（角度は真上から見た向き。0 がセンター）
+    GEO.lights = F.noNight ? [] : [-75, -42, -14, 14, 42, 75].map(a => {
+      const th = a * DEG, r = wallR(th) + DEP + 2, y0 = topY(th) + 4;
+      return { base: polar(th, r, y0), top: polar(th, r, y0 + 20) };
+    });
     for (const q of GEO.far) {
       if (q.pole) { q.c = mix(q.a, q.b, 0.5); continue; }
       q.c = mul(q.pts.reduce((s, p) => add(s, p), [0, 0, 0]), 1 / q.pts.length);
@@ -764,8 +832,8 @@
     }
     if (vs) { const t = vsTotals(); $('runs').textContent = `${t.me}-${t.cpu}`; }
     $('stealBtn').disabled = !stealSign && !stealRunner();
-    $('weather').textContent = weather.lbl;
-    $('weather').title = weather.sub;
+    $('weather').textContent = practice ? weather.lbl : `${weather.fieldLbl}　${weather.lbl}`;
+    $('weather').title = [weather.field.desc, weather.sub].filter(Boolean).join('\n');
   }
   // =========================================================
   //  得点・アウトの演出（画面中央の帯テロップ・スコアボードの光・効果音）
@@ -840,25 +908,40 @@
   const RAIN_CTL = 1.35, RAIN_ERR = 0.03, HEAT_COST = 1.3;
   //   night: ナイター（見た目だけ。夜空に照明が灯る）。天候とは別に抽選し、どの天候とも組み合わさる
   const NIGHT_RATE = 0.3;
-  const makeWeather = (def, wind = [0, 0], night = false) => {
+  const INDOOR = { id: 'indoor', icon: '🏠', name: '屋内' };   // ドームの中（風・雨・暑さなし）
+  const makeWeather = (def, wind = [0, 0], night = false, fld = FIELDS[0]) => {
     const ms = Math.round(Math.hypot(wind[0], wind[1]));
+    const fieldLbl = `${fld.icon} ${fld.name}`;
     // 矢印は打席から見た向き（↑ センター方向・↓ ホーム方向・→ ライト方向・← レフト方向）
     const arrow = wind[1] > 0 ? '↑' : wind[1] < 0 ? '↓' : wind[0] > 0 ? '→' : wind[0] < 0 ? '←' : '';
     const sub = ms ? `${wind[1] > 0 ? 'センター方向' : wind[1] < 0 ? 'ホーム方向' : wind[0] > 0 ? 'ライト方向' : 'レフト方向'}へ ${ms}m の風。${wind[1] > 0 ? '打球がよく伸びる' : wind[1] < 0 ? '打球が押し戻される' : '打球が流される'}`
       : def.rain ? 'ボールが滑って制球が乱れ、エラーも増える。ゴロは転がりにくい'
       : def.heat ? '投手のスタミナの減りが早い' : '';
-    return { ...def, wind, ms, arrow, sub, night, lbl: night && def.id === 'sunny' ? '🌙 ナイター'   // 晴れの夜は太陽を出さない
+    return { ...def, wind, ms, arrow, sub, night, field: fld, fieldLbl, lbl: night && def.id === 'sunny' ? '🌙 ナイター'   // 晴れの夜は太陽を出さない
       : `${night ? '🌙 ナイター　' : ''}${def.icon} ${def.name}${ms ? ` ${arrow}${ms}m` : ''}` };
   };
   let weather = makeWeather(WEATHERS[0]);
-  let nextWeather = null;   // 持ち球を選ぶ画面で先に決めて見せておく、次の試合の天候
+  let nextWeather = null;   // 持ち球を選ぶ画面で先に決めて見せておく、次の試合の天候と球場
+  const pickW = list => {
+    let r = Math.random() * list.reduce((s, w) => s + w.w, 0);
+    for (const w of list) { r -= w.w; if (r <= 0) return w; }
+    return list[0];
+  };
+  // 球場を決めてから、その球場に合わせて天候を決める（ドームは屋内、河川敷は風が強くナイターなし）
   function rollWeather() {
     if (practice) return makeWeather(WEATHERS[0]);
-    let r = Math.random() * WEATHERS.reduce((s, w) => s + w.w, 0), def = WEATHERS[0];
-    for (const w of WEATHERS) { r -= w.w; if (r <= 0) { def = w; break; } }
-    const ms = Math.round(rand(3, 7));
+    const fld = pickW(FIELDS);
+    if (fld.roof) return makeWeather(INDOOR, [0, 0], false, fld);
+    const def = pickW(WEATHERS);
+    const ms = Math.round(rand(3, 7) * fld.windK);
     const wind = def.id === 'tail' ? [0, ms] : def.id === 'head' ? [0, -ms] : def.id === 'cross' ? [Math.random() < 0.5 ? ms : -ms, 0] : [0, 0];
-    return makeWeather(def, wind, Math.random() < NIGHT_RATE);
+    return makeWeather(def, wind, !fld.noNight && Math.random() < NIGHT_RATE, fld);
+  }
+  // 球場を切り替えて、地面・フェンス・スタンドを作り直す
+  function setField(f) {
+    if (field === f) return;
+    field = f;
+    buildField();
   }
 
   // =========================================================
@@ -1258,7 +1341,7 @@
     updateHUD();
     const sub = (tb ? 'タイブレーク　無死一・二塁から'
       : mode !== 'bat' ? '守備' : change && game.inning > 1 ? '投手交代　' + handLbl() : '攻撃　相手は' + handLbl())
-      + (game.inning === 1 && isTop() ? `　${weather.lbl}` : '');   // 試合の最初に天候を知らせる
+      + (game.inning === 1 && isTop() ? `　${weather.fieldLbl}　${weather.lbl}` : '');   // 試合の最初に球場と天候を知らせる
     showMsg(inningLbl(), sub, 'neutral', tb ? 2 : 1.6);
     toBetween(tb ? 2.2 : 1.8);
   }
@@ -1629,7 +1712,7 @@
         v[1] -= (G + DRAG * sp * v[1]) * dt;
         v[2] -= DRAG * sp * az * dt;
       } else {
-        const hs = Math.hypot(v[0], v[2]), dec = (weather.rain ? 5.2 : 4.2) * dt;   // 雨の芝はゴロが止まりやすい
+        const hs = Math.hypot(v[0], v[2]), dec = (weather.rain ? 5.2 : field.turf ? 3.3 : 4.2) * dt;   // 雨の芝はゴロが止まりやすく、人工芝はよく転がる
         if (hs <= dec) { v[0] = v[2] = 0; rest = true; continue; }
         v[0] *= (hs - dec) / hs; v[2] *= (hs - dec) / hs;
       }
@@ -1649,11 +1732,11 @@
           p[1] = BALL_R;
           if (r.firstT < 0) { r.firstT = t; r.firstPos = p.slice(); }
           if (v[1] < 0) {
-            if (v[1] < -1.5) { v[1] = -v[1] * 0.42; v[0] *= 0.7; v[2] *= 0.7; } else v[1] = 0;
+            if (v[1] < -1.5) { v[1] = -v[1] * (field.turf ? 0.52 : 0.42); v[0] *= field.turf ? 0.78 : 0.7; v[2] *= field.turf ? 0.78 : 0.7; } else v[1] = 0;
           }
         }
       } else {
-        const sy = wallH(th) + clamp(rr - R, 0, STAND_DEPTH) * STAND_SLOPE;
+        const sy = standH(th) + clamp(rr - R, 0, field.depth) * field.slope;
         if (p[1] < sy) {
           p[1] = sy;
           if (r.landT < 0) { r.landT = t; r.landPos = p.slice(); }
@@ -2796,11 +2879,13 @@
   }
 
   function drawGround() {
-    fillPoly(GEO.outline, '#3c8a3a');
-    for (const s of GEO.stripes) fillPoly(s, '#47993f');
-    fillPoly(GEO.track, '#b5865a');
-    fillPoly(GEO.dirt, '#c4935f');
-    fillPoly(GEO.infieldGrass, '#46963e');
+    const F = field;
+    fillPoly(GEO.outline, F.grass);
+    if (F.stripe !== F.grass) for (const s of GEO.stripes) fillPoly(s, F.stripe);
+    fillPoly(GEO.track, F.track);
+    fillPoly(GEO.dirt, F.dirt);
+    fillPoly(GEO.infieldGrass, F.infield);
+    for (const b of GEO.baseDirt) fillPoly(b, '#c4935f');
     fillPoly(GEO.homeDirt, '#c4935f');
     fillPoly(GEO.mound, '#c99a66');
     fillPoly(GEO.rubber, '#f4f4f0');
@@ -2808,7 +2893,6 @@
     fillPoly(GEO.plate, '#fafaf5');
     for (const b of GEO.bases) fillPoly(b, '#fafaf5');
   }
-  const farSorted = [];
   function drawFar() {
     if (!farSorted.length) farSorted.push(...GEO.far);
     const p = cam.pos;
@@ -2831,7 +2915,8 @@
     const inGame = st !== 'title' && st !== 'over';
     const rainy = weather.rain && inGame, night = weather.night && inGame;
     const sky = ctx.createLinearGradient(0, 0, 0, H);
-    const SKY = night ? (rainy ? ['#0a0f17', '#1b2330', '#343e4c'] : ['#040a1a', '#10203f', '#2c3f66'])   // ナイター（地平線は照明で少し明るい）
+    const SKY = field.roof ? ['#8d939c', '#b4bac3', '#d2d6dc']   // ドームは屋根の内側（屋根の帯は drawFar で描く）
+      : night ? (rainy ? ['#0a0f17', '#1b2330', '#343e4c'] : ['#040a1a', '#10203f', '#2c3f66'])   // ナイター（地平線は照明で少し明るい）
       : rainy ? ['#4f5d6e', '#8c9aab', '#c2cbd5'] : ['#2b67bd', '#86bff0', '#d6edfc'];   // 雨は曇り空
     sky.addColorStop(0, SKY[0]); sky.addColorStop(0.55, SKY[1]); sky.addColorStop(1, SKY[2]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
@@ -2924,11 +3009,6 @@
   }
 
   // ---- ナイター ----
-  // 照明塔: スタンドの一番後ろに立てる（角度は真上から見た向き。0 がセンター）
-  const LIGHT_TOWERS = [-75, -42, -14, 14, 42, 75].map(a => {
-    const th = a * DEG, r = wallR(th) + STAND_DEPTH + 2, y0 = wallH(th) + STAND_DEPTH * STAND_SLOPE + 4;
-    return { base: polar(th, r, y0), top: polar(th, r, y0 + 20) };
-  });
   // 夜空の星（画面の上の方に固定で散らす）
   function drawStars() {
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
@@ -2941,10 +3021,10 @@
   function drawNight() {
     ctx.fillStyle = 'rgba(8,16,40,0.32)';
     ctx.fillRect(0, 0, W, H);
-    for (const L of LIGHT_TOWERS) limb(L.base, L.top, 0.5, '#2a2f3a');
+    for (const L of GEO.lights) limb(L.base, L.top, 0.5, '#2a2f3a');
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const L of LIGHT_TOWERS) {
+    for (const L of GEO.lights) {
       const c = toCam(L.top);
       if (c[2] < NEAR) continue;
       const s = proj(c), r = Math.max(2, cam.f * 3 / c[2]);   // 照明の板は幅 6m ほど
@@ -3246,6 +3326,7 @@
     const w = nextWeather;
     const lead = (tourOn ? `${TOUR_ROUNDS[tour.round]}の相手は<b>${SCHOOLS[tourOpp()].name}</b>。ストレートに加えて使う球種を<b>5つ</b>選ぼう`
       : 'ストレートに加えて、試合で使う球種を<b>5つ</b>選ぼう')
+      + `<span class="ars-wx">球場 <b>${w.fieldLbl}</b>　${w.field.desc}</span>`
       + `<span class="ars-wx">天候 <b>${w.lbl}</b>${w.sub ? `　${w.sub}` : ''}</span>`;
     setArsText('持ち球を選ぶ', lead, 'この球種で試合開始', '戻る');
     $('relHandLbl').textContent = '投げる腕';
@@ -3322,6 +3403,7 @@
     resetMyPitcher();
     weather = !practice && nextWeather || rollWeather();
     nextWeather = null;
+    setField(weather.field);
     if (vs) {
       if (tourOn) selSchool = tourOpp();
       mode = vsm.first;
@@ -3343,7 +3425,7 @@
     document.body.classList.add('playing');
     if (vs) startHalf();
     else {
-      if (!practice) showMsg(weather.lbl, weather.sub, 'neutral', 2);   // 最初に天候を知らせる
+      if (!practice) showMsg(weather.fieldLbl, `${weather.lbl}${weather.sub ? '　' + weather.sub : ''}`, 'neutral', 2.4);   // 最初に球場と天候を知らせる
       toBetween(1.8);
     }
   }
