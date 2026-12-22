@@ -99,6 +99,10 @@
       desc: 'スタンドのない土手のグラウンド。フェンスは低いが、川風が強い' },
   ].map(f => ({ ...FIELD_BASE, ...f }));
   let field = FIELDS[0];
+  // タイトルで選んだ球場（'random' か FIELDS の id。保存しておく）。トーナメントでは使わず、いつもランダム
+  const FIELD_KEY = 'homerun-stadium-field';
+  let selField = 'random';
+  try { const s = localStorage.getItem(FIELD_KEY); if (s === 'random' || FIELDS.some(f => f.id === s)) selField = s; } catch (e) { /* 保存領域が使えなければランダム */ }
   const LEFT_WALL = -12 * DEG;   // left.h の壁はここからレフトポールまで
   function wallR(th) {
     const a = Math.abs(th), F = field, side = th < 0 && F.left ? F.left.side : F.side;
@@ -930,7 +934,7 @@
   // 球場を決めてから、その球場に合わせて天候を決める（ドームは屋内、河川敷は風が強くナイターなし）
   function rollWeather() {
     if (practice) return makeWeather(WEATHERS[0]);
-    const fld = pickW(FIELDS);
+    const fld = !tourOn && FIELDS.find(f => f.id === selField) || pickW(FIELDS);   // トーナメントはいつもランダム
     if (fld.roof) return makeWeather(INDOOR, [0, 0], false, fld);
     const def = pickW(WEATHERS);
     const ms = Math.round(rand(3, 7) * fld.windK);
@@ -3477,8 +3481,25 @@
     tourOn = m === 'tour';
     vs = m === 'match' || tourOn;
     mode = practice ? 'pitch' : vs ? 'bat' : m;
+    nextWeather = null;   // トーナメントかどうかで球場の決め方が変わるので決め直す
     applyModeUI();
   });
+  // 球場（トーナメント・投球練習以外）: ランダムか、決めた球場か。選んだ球場はタイトルの背景にも映す
+  $('fieldSel').innerHTML = `<button data-field="random">🎲 ランダム</button>`
+    + FIELDS.map(f => `<button data-field="${f.id}">${f.icon} ${f.name}</button>`).join('');
+  const syncFieldSel = () => {
+    document.querySelectorAll('#fieldSel button').forEach(b => b.classList.toggle('sel', b.dataset.field === selField));
+    const f = FIELDS.find(x => x.id === selField);
+    $('fieldDesc').textContent = f ? f.desc : '試合ごとに6つの球場から選ばれる';
+    if (f) setField(f);
+  };
+  radio('fieldSel', b => {
+    selField = b.dataset.field;
+    nextWeather = null;
+    try { localStorage.setItem(FIELD_KEY, selField); } catch (e) { /* 保存できなくても続行 */ }
+    syncFieldSel();
+  });
+  syncFieldSel();
   document.querySelectorAll('#stance button').forEach(b => b.addEventListener('click', () => {
     const [dx, dz] = b.dataset.mv.split(',').map(Number);
     moveStance(dx, dz);
