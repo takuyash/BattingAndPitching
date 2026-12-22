@@ -2981,7 +2981,7 @@
 
   // =========================================================
   //  トーナメント（プロを除く9校＋自分の10チーム）
-  //  強い6校がシードで2回戦から登場し、残りの3校と自分が1回戦を戦う。自分は4連勝で優勝
+  //  6チームがシードで2回戦から登場し、残りの4チームが1回戦を戦う。自分の枠も抽選で、シードなら3連勝、1回戦からなら4連勝で優勝
   // =========================================================
   const TOUR_TEAMS = Object.keys(SCHOOLS).filter(k => k !== 'pro');
   const TOUR_ROUNDS = ['1回戦', '2回戦', '準決勝', '決勝'];
@@ -3002,7 +3002,8 @@
   // slots: 2回戦の8枠（左から2つずつ対戦）。学校名ならシード校、数字 i なら1回戦の i 番目の試合の勝者
   // res[r][i]: r 回戦目（0: 1回戦）の左から i 番目の試合の結果 { s: [左の得点, 右の得点], w: 勝ったチーム }
   // round: 自分が次に戦う回戦, out: 敗退した, champ: 優勝したチーム
-  const tour = { pre: [], slots: [], res: [], round: 0, out: false, champ: null };
+  // start: 自分が最初に戦う回戦（シードなら 1）
+  const tour = { pre: [], slots: [], res: [], round: 0, start: 0, out: false, champ: null };
   const teamName = k => (k === 'me' ? '自分' : SCHOOLS[k].name);
   // r 回戦目の i 番目の試合で当たる2チーム（前の回戦の試合が終わっていなければ undefined）
   const tourTeams = (r, i) => {
@@ -3011,21 +3012,36 @@
     return [tour.res[r - 1][2 * i], tour.res[r - 1][2 * i + 1]].map(m => m && m.w);
   };
   const tourN = r => (r ? tour.slots.length >> r : tour.pre.length >> 1);   // r 回戦目の試合数
-  // 自分は必ず1回戦から出る。2回戦からは、自分の1回戦の勝者が入る枠の位置で決まる
-  const myMatch = r => (r ? tour.slots.indexOf(tour.pre.indexOf('me') >> 1) >> r : tour.pre.indexOf('me') >> 1);
+  // 自分がシードなら2回戦からは自分の枠の位置、1回戦からなら自分の1回戦の勝者が入る枠の位置で決まる
+  const myMatch = r => {
+    if (!r) return tour.pre.indexOf('me') >> 1;
+    const p = tour.slots.indexOf('me');
+    return (p >= 0 ? p : tour.slots.indexOf(tour.pre.indexOf('me') >> 1)) >> r;
+  };
   const tourOpp = () => tourTeams(tour.round, myMatch(tour.round)).find(k => k !== 'me');
   const tourDone = () => tour.out || tour.champ === 'me';
   function newTour() {
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     // 強さ（打力×投手力）の順に並べ、上位がシード
     const P = TOUR_POWER, rank = [...TOUR_TEAMS].sort((a, b) => P[b].atk * P[b].def - P[a].atk * P[a].def);
-    const seeds = rank.slice(0, TOUR_SEEDS);
-    const pre = shuffle(['me', ...rank.slice(TOUR_SEEDS)]);
+    // 自分の枠も抽選: 10枠のうちシード枠（6つ）を引けば2回戦から、そうでなければ1回戦から
+    const meSeed = Math.random() < TOUR_SEEDS / (TOUR_TEAMS.length + 1);
+    let seeds, pre;
+    if (meSeed) {
+      seeds = rank.slice(0, TOUR_SEEDS - 1);
+      seeds.splice(Math.floor(Math.random() * TOUR_SEEDS), 0, 'me');   // シードの中のどこに入るかも抽選
+      pre = shuffle(rank.slice(TOUR_SEEDS - 1));
+    } else {
+      seeds = rank.slice(0, TOUR_SEEDS);
+      pre = shuffle(['me', ...rank.slice(TOUR_SEEDS)]);
+    }
     // 第1・第2シードは両端に置いて決勝まで当たらないようにし、それぞれ1回戦の勝者と戦う。残りのシードは抽選で真ん中へ
     const mid = shuffle(seeds.slice(2));
     let slots = [seeds[0], 0, ...mid, 1, seeds[1]];
     if (Math.random() < 0.5) slots = slots.reverse();
-    Object.assign(tour, { pre, slots, res: TOUR_ROUNDS.map(() => []), round: 0, out: false, champ: null });
+    const start = meSeed ? 1 : 0;
+    Object.assign(tour, { pre, slots, res: TOUR_ROUNDS.map(() => []), round: start, start, out: false, champ: null });
+    if (meSeed) simRound(0);   // シードの自分は1回戦が終わるのを待って、その勝者と当たる
   }
   // CPU 同士の試合（b が後攻）。1イニングの得点は平均 l の幾何分布（無得点の回が多く、ときどき大量点）
   function simGame(a, b) {
@@ -3122,7 +3138,7 @@
     let ttl = 'トーナメント表', msg, desc = '', go = 'プレイボール';
     if (tour.champ === 'me') {
       ttl = '優勝！';
-      msg = `<span class="me">自分</span>が${R}連勝で頂点に立った！`;
+      msg = `<span class="me">自分</span>が${R - tour.start}連勝で頂点に立った！`;
       go = '新しいトーナメントへ';
       confetti(160);
     } else if (tour.out) {
