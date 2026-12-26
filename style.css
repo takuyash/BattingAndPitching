@@ -339,6 +339,14 @@ body.touch #stance { bottom: calc(130px + env(safe-area-inset-bottom)); }
 #timingBtn b { min-width: 28px; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); color: #9aa6b8; }
 #timingBtn.on b { background: #4fe07a; color: #10203a; }
 #timingBtn small { font-weight: 400; opacity: 0.6; }
+/* 幅の狭いスマホ: 左上の「安打・本塁打・最長」の行が右端近くまで伸びるので、ボタンの列をその下から始める */
+@media (max-width: 600px) {
+  #timingBtn { top: calc(140px + env(safe-area-inset-top)); }
+  #buntBtn { top: calc(178px + env(safe-area-inset-top)); }
+  #rotBtn { top: calc(216px + env(safe-area-inset-top)); }
+  #passBtn { top: calc(254px + env(safe-area-inset-top)); }
+  #stealBtn { top: calc(292px + env(safe-area-inset-top)); }
+}
 @media (max-height: 500px) {
   #timingBtn { top: calc(86px + env(safe-area-inset-top)); }
   #buntBtn { top: calc(120px + env(safe-area-inset-top)); }
